@@ -1,9 +1,18 @@
 # HenuBCI-MCP
 
-
 通过 MCP 的标准输入输出（stdio）查询课程、共同空闲、任务、工作记录和个人消息。适用于 macOS 和 Linux，要求 Python 3.11 及以上。个人模式仅供单人本机使用。
 
-**第一次体验请选离线演示。** 它运行真实的 MCP 客户端和服务进程，用模拟数据响应14 个工具。无需实验室账号、API 密钥或大模型。安装依赖需要网络。
+**第一次体验请选离线演示。** 它运行真实的 MCP 客户端和服务进程，用模拟数据演示 14 个工具。无需实验室账号、API 密钥或大模型。安装依赖需要网络。
+
+## v0.2.0 升级与验收
+
+[下载 v0.2.0](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.2.0) · [查看网站上线记录](https://github.com/lizhuofan-curry/lab-schedule/blob/main/docs/07-TASKS.md#2026-12-19-mcp-v020-附件访问已上线)
+
+1. 在旧登录窗口按 Ctrl+C 正常退出。备份已有的下载文件，在新目录解压并按下方步骤安装。若目录变更，请同步更新客户端的 Python 和 `server.py` 路径。
+2. 启动新版登录程序，在本机终端完成登录。重连客户端中的 MCP 服务，确认列出 14 个工具。若仍看到旧列表，请重启客户端。
+3. 调用 `get_connection_status`，确认 `version` 为 `0.2.0` 且 `state` 为 `connected`。用 `list_task_attachments` 选中有权查看的附件，将该项 `arguments` 传给 `preview_attachment`，在本机打开返回的路径。
+
+2026-12-19，真实成员在正式站通过上述流程打开了任务附件和历史成果中的两份 PDF，macOS「预览」和 MCP 逐页读取均通过。浏览器单独登录，其他自建站点需要部署对应的网站更新。
 
 ## 快速开始
 
