@@ -22,13 +22,16 @@ def trusted_origin(value):
 
 def login(client, username, password):
     r=client.post("/api/auth/sign-in/username",json={"username":username,"password":password,"rememberMe":False})
+    if r.status_code == 429:
+        raise Problem("登录尝试过于频繁，请稍后重试。")
     if r.status_code!=200 or not client.cookies:
         raise Problem("登录失败，请检查账号、密码或服务状态。")
     data=client.get("/api/students").raise_for_status().json()["data"]
-    ids=[int(m["id"]) for m in data if (m.get("studentNo") or "").casefold()==username.casefold()]
-    if len(ids)!=1 or ids[0]<=0:
+    members=[m for m in data if (m.get("studentNo") or "").casefold()==username.casefold()]
+    if len(members)!=1 or int(members[0]["id"])<=0:
         raise Problem("无法确认本人身份。")
-    queries=Queries(client,ids[0])
+    member=members[0]
+    queries=Queries(client,member["id"],member.get("name"),root=Path(__file__).resolve().parent/"private")
     # The all scope is restricted to the owner on the backend.
     queries.list_work_records()
     return queries
@@ -41,6 +44,21 @@ class Handler(socketserver.StreamRequestHandler):
         self.wfile.write(json.dumps(result,ensure_ascii=False).encode()+b"\n")
 
 class Local(socketserver.UnixStreamServer):
+    def clean_previews(self, logout=False):
+        queries = getattr(self, "queries", None)
+        if queries and queries.files:
+            try:
+                queries.files.cleanup(logout=logout)
+            except (OSError, Problem):
+                print("临时预览清理失败，请检查 private/previews 目录。", file=sys.stderr)
+
+    def service_actions(self):
+        self.clean_previews()
+
+    def server_close(self):
+        self.clean_previews(logout=True)
+        super().server_close()
+
     def handle_error(self,request,client_address):
         print("本地请求未完成。",file=sys.stderr)
 
@@ -66,6 +84,7 @@ def main():
                     if not username or not username.isalnum():
                         raise Problem("学号格式不正确。")
                     server.queries=login(client,username,getpass.getpass("HenuBCI 密码（不回显）："))
+                    server.clean_previews(logout=True)
                     print("本人身份已核验，保持此窗口开启。按 Ctrl+C 关闭并退出本次登录。")
                     server.serve_forever()
                 finally:

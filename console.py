@@ -4,8 +4,10 @@ from pathlib import Path
 from mcp import ClientSession,StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-labels={"get_my_dashboard":"个人概览","get_my_schedule":"本人课表","search_members":"搜索成员",
-        "find_common_free_time":"共同空闲","list_tasks":"待办任务","get_task_detail":"任务摘要",
+labels={"get_current_user":"当前成员","get_connection_status":"连接状态",
+        "list_task_attachments":"任务与成果附件清单","preview_attachment":"临时预览附件",
+        "download_attachment":"保存附件原件","get_my_dashboard":"个人概览","get_my_schedule":"本人课表","search_members":"搜索成员",
+        "find_common_free_time":"共同空闲","list_tasks":"待办任务","get_task_detail":"任务详情与历史","get_task_attachment":"查看附件",
         "list_work_records":"工作记录","list_notifications":"消息中心"}
 
 def params(name,demo):
@@ -18,10 +20,23 @@ def params(name,demo):
     if name=="search_members":return {"name":input("姓名：")}
     if name=="find_common_free_time":
         return {"day":input("日期 YYYY-MM-DD："),"member_ids":[int(x) for x in input("其他成员编号（用空格隔开）：").split()]}
-    if name in ("list_tasks","get_task_detail"):
-        args={"section":input("todo 待交、due 即将截止、review 待验收（默认 todo）：") or "todo",
-              "offset":int(input("偏移量（默认 0）：") or 0)}
-        if name=="get_task_detail":args["task_id"]=int(input("任务编号："))
+    if name=="list_tasks":
+        return {"section":input("todo 待交、due 即将截止、review 待验收（默认 todo）：") or "todo",
+                "offset":int(input("偏移量（默认 0）：") or 0)}
+    if name in ("get_task_detail","get_task_attachment","list_task_attachments","preview_attachment","download_attachment"):
+        args={"task_id":int(input("任务编号："))}
+        for key,label in [("round_id","轮次 ID（回车默认）"),("before","历史游标 nextBefore（回车首页）")]:
+            value=input(label+"：").strip()
+            if value: args[key]=int(value)
+        if name=="get_task_attachment":
+            args.update(file_id=input("附件 ID：").strip(), page=int(input("PDF 页码（默认 1）：") or 1),
+                        text_offset=int(input("文本偏移（默认 0）：") or 0))
+        if name in ("preview_attachment","download_attachment"):
+            args["file_id"]=input("附件 ID：").strip()
+        if name=="download_attachment":
+            if input("保存原件到本机，退出后仍保留？输入 YES 确认：").strip()!="YES":
+                return None
+            args["confirm_save"]=True
         return args
     if name=="list_notifications":return {"keyword":input("关键词（回车查最近消息）：")}
     return {}
@@ -46,9 +61,15 @@ async def main(demo):
             try: args=params(name,demo)
             except ValueError:
                 print("请填写有效编号。");continue
+            if args is None: continue
             print("→",name,json.dumps(args,ensure_ascii=False))
             result=await client.call_tool(name,args)
             print("←",result.content[0].text if result.isError else json.dumps(result.structuredContent,ensure_ascii=False,indent=2))
+
+            if not demo and not result.isError and name=="preview_attachment":
+                import webbrowser
+                if not webbrowser.open(result.structuredContent["result"]["uri"]):
+                    print("请用上方 localPath 打开预览。")
 
 if __name__=="__main__":
     asyncio.run(main("--demo" in sys.argv))
