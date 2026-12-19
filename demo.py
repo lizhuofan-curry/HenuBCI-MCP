@@ -1,8 +1,16 @@
 """Offline API fixtures, no live credentials or network."""
 from datetime import timedelta
 import json
+from tempfile import TemporaryDirectory
+from weakref import finalize
 import httpx
 from service import Queries,today
+
+from base64 import b64decode
+FILE = "11111111-1111-4111-8111-111111111111"
+RESULT = "22222222-2222-4222-8222-222222222222"
+TEXT = "模拟资料：请附实验表格。".encode()
+PNG = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=")
 
 def respond(req):
     path=req.url.path
@@ -21,9 +29,31 @@ def respond(req):
     elif path=="/api/students/1/schedule":
         data=dict(courses=[dict(name="示例课程",location="示例教室",weekday=day.isoweekday(),
                                startPeriod=1,endPeriod=1,weeks=[1])])
+    elif path=="/api/tasks/7/snapshot":
+        rounds = [dict(id=8,number=2,title="模拟周报",outcome=None),
+                  dict(id=6,number=1,title="模拟周报初稿",outcome="completed")]
+        selected = next((r for r in rounds if r["id"] == int(params.get("roundId",8))),None)
+        if not selected:
+            return httpx.Response(404,json={"code":"ROUND_NOT_FOUND"})
+        history = [dict(id=i,roundId=6,roundNumber=1,version=i,authorName="测试同学",mine=True,
+                   createdAt="2026-01-01T16:20:00Z",body=f"模拟第{i}版",links=["https://fixture.invalid/result"],requestKey="PRIVATE",
+                   attachments=[dict(id=RESULT,name="结果.png",size=len(PNG))] if i == 4 else [],
+                   status="approved" if i==4 else "returned",reviewer="模拟老师",
+                   feedback="已核验" if i==4 else "请补充实验说明") for i in range(4,0,-1)
+                   if i<int(params.get("before",5)) and params.get("roundId","6")=="6"]
+        data=dict(task=dict(id=7,status="active",currentRound=2,publisher="模拟老师",secret="PRIVATE"),
+                  rounds=rounds,round=dict(selected,description="提交本周实验记录",myAssignment="整理表格",
+                  attachments=[dict(id=FILE,name="要求.txt",size=len(TEXT),sha256="PRIVATE")]),
+                  members=[dict(name="测试同学",mine=True,active=True,studentNo="PRIVATE"),
+                           dict(name="模拟旧成员",mine=False,active=False)],
+                  submissions=history[:3],nextBefore=history[2]["id"] if len(history)>3 else None)
+    elif path=="/api/task-files/"+FILE:
+        return httpx.Response(200,content=TEXT,headers={"content-type":"application/octet-stream"})
+    elif path=="/api/task-files/"+RESULT:
+        return httpx.Response(200,content=PNG,headers={"content-type":"image/png" if params.get("preview") else "application/octet-stream"})
     elif path=="/api/my/workbench":
         section=params["section"]
-        rows=[dict(id=7,round_id=8,title="模拟周报",status="returned",late=False,secret="PRIVATE")]
+        rows=[dict(id=7,round_id=8,title="模拟周报",status=None,late=False,secret="PRIVATE")]
         data=dict(day=str(day),courses=1,todo=1,due=0,review=0,
                   rows=rows if section=="todo" and params["offset"]=="0" else [])
     elif path=="/api/students/1/work":
@@ -36,4 +66,8 @@ def respond(req):
     return httpx.Response(200,json={"data":data})
 
 def fixture():
-    return Queries(httpx.Client(base_url="https://fixture.invalid",transport=httpx.MockTransport(respond)),1)
+    temp = TemporaryDirectory()
+    q = Queries(httpx.Client(base_url="https://fixture.invalid",transport=httpx.MockTransport(respond)),
+                1, "模拟成员", root=temp.name)
+    finalize(q, temp.cleanup)
+    return q
