@@ -54,7 +54,7 @@ labels = {
 
 def params(name, demo):
     if demo:
-        from test_local import cases
+        from examples.cases import cases
 
         return cases()[name]
     if name == "get_work_record_detail":

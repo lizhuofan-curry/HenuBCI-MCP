@@ -5,7 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 import json
 import shlex
-from operations import TASK_TOOLS
+from henubci_mcp.tasks.operations import TASK_TOOLS
 import os
 import sqlite3
 import subprocess
@@ -17,9 +17,9 @@ import httpx
 from connect import prepare_terminal, session
 from server import call_local
 from service import VERSION, TOOLS, Problem, diagnostics, dispatch, today
-from tool_metrics import DB
-from workflows import baseline_folder
-from updates import latest, stage, version, REPO
+from henubci_mcp.runtime.tool_metrics import DB
+from henubci_mcp.tasks.workflows import baseline_folder
+from henubci_mcp.runtime.updates import latest, stage, version, REPO
 
 
 def tag(icon, label):
@@ -84,7 +84,7 @@ class Center:
         self.owned = None
         self.mock = None
         if demo:
-            from demo import fixture
+            from examples.demo import fixture
 
             self.mock = fixture()
             self.mock.watch_task(7, True)
@@ -232,7 +232,7 @@ class Center:
             if data["remaining"]:
                 print("还有未读数据，请使用个人周报工具核对 remaining。")
         elif choice == "b":
-            from watchlist import report_rows, names
+            from henubci_mcp.tasks.watchlist import report_rows, names
 
             data = self.call("get_personal_briefing")
             print()

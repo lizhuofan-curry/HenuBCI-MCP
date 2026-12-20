@@ -10,11 +10,11 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from connect import prepare_terminal, session
-from local_files import Problem
+from henubci_mcp.attachments.local_files import Problem
 import httpx
 from server import call_local
 from service import VERSION, TOOLS
-from operations import TASK_TOOLS
+from henubci_mcp.tasks.operations import TASK_TOOLS
 
 COMMANDS = {
     "permissions": "get_my_permissions",

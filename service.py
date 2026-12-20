@@ -7,16 +7,16 @@ from zoneinfo import ZoneInfo
 import httpx
 import json
 from difflib import unified_diff
-from document_reader import read_document, ocr_engine
-import attachment_index
-import workflows
-import activity
-import planning
-from operations import TASK_TOOLS, dispatch_action
-import watchlist
+from henubci_mcp.attachments.document_reader import read_document, ocr_engine
+from henubci_mcp.attachments import attachment_index
+from henubci_mcp.tasks import workflows
+from henubci_mcp.schedule import activity
+from henubci_mcp.schedule import planning
+from henubci_mcp.tasks.operations import TASK_TOOLS, dispatch_action
+from henubci_mcp.tasks import watchlist
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, validate_call
 
-from local_files import LocalFiles, Problem, MAX_BYTES, ALLOWED, PREVIEW
+from henubci_mcp.attachments.local_files import LocalFiles, Problem, MAX_BYTES, ALLOWED, PREVIEW
 
 FileId = Annotated[str,Field(
             pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")]
@@ -25,7 +25,7 @@ Clock = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 TaskBatch = Annotated[list[ID], Field(min_length=1,max_length=3)]
 Section = Literal["todo", "due", "review"]
 TOOLS = {}
-VERSION = "0.7.0.dev0"
+VERSION = "0.7.0"
 TextQuery = Annotated[str,Field(min_length=1,max_length=100)]
 DocLimit = Annotated[int,Field(ge=1,le=20)]
 DocOffset = Annotated[int,Field(ge=0,le=10485760)]
