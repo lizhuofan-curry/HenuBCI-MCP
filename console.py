@@ -6,6 +6,13 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 labels = {
+    "get_week_schedule": "📚 教学周课表",
+    "get_task_calendar": "📅 任务日历",
+    "find_meeting_slots": "👥 组会推荐",
+    "plan_task_slots": "🗓️ 个人任务排期",
+    "get_work_record_detail": "📝 工作记录详情",
+    "get_work_history": "📈 工作历史",
+    "get_weekly_activity": "📑 个人周报草稿",
     "watch_task": "关注任务",
     "unwatch_task": "取消关注并删除关注历史",
     "list_watched_tasks": "关注列表",
@@ -50,6 +57,33 @@ def params(name, demo):
         from test_local import cases
 
         return cases()[name]
+    if name == "get_work_record_detail":
+        return {"work_id": int(input("本人工作记录编号："))}
+    if name == "get_week_schedule":
+        value = input("教学周（回车本周）：")
+        return {"week": int(value)} if value else {}
+    if name == "get_work_history":
+        return dict(start=input("起日 YYYY-MM-DD："), end=input("止日 YYYY-MM-DD："),
+                    cursor=input("续查 nextCursor（首页留空）："))
+    if name == "get_weekly_activity":
+        args = {}
+        if value := input("周内日期 YYYY-MM-DD（回车本周）："):
+            args["day"] = value
+        if ids := input("任务编号（最多3项，空格分隔，留空仅工作记录）：").split():
+            args["task_ids"] = list(map(int, ids))
+        return args
+    if name in ("get_task_calendar", "plan_task_slots", "find_meeting_slots"):
+        args = {"days": int(input("天数（默认7）：") or 7)}
+        if value := input("起日 YYYY-MM-DD（回车今天）："):
+            args["start"] = value
+        if name == "get_task_calendar":
+            args["offset"] = int(input("偏移量（默认0）：") or 0)
+        else:
+            members = name == "find_meeting_slots"
+            prompt = "其他成员编号" if members else "任务编号"
+            args["member_ids" if members else "task_ids"] = list(map(int, input(prompt + "（空格分隔）：").split()))
+            args["minutes"] = int(input("分钟数（默认60）：") or 60)
+        return args
     if name in ("watch_task", "unwatch_task", "get_watch_history"):
         args = {"task_id": int(input("任务编号："))}
         if name != "get_watch_history":

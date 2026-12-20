@@ -18,7 +18,11 @@ def cases():
       "get_task_progress":{"task_id":7},"get_task_changes":{"task_id":7},
       "get_task_notifications":{"task_id":7},"search_all_attachments":{"task_ids":[7,9],"keyword":"实验"},
       "compare_attachments":{"left":ref,"right":{"task_id":9,"file_id":SECOND}},
-      "diagnose_connection":{"client_tool_count":36}, "get_task_full_context":{"task_id":7},
+      "get_work_history":{"start":str(today()),"end":str(today())},
+      "get_work_record_detail":{"work_id":5},"get_week_schedule":{"week":1},
+      "get_task_calendar":{},"get_weekly_activity":{"task_ids":[7]},
+      "find_meeting_slots":{"member_ids":[2]},"plan_task_slots":{"task_ids":[7]},
+      "diagnose_connection":{"client_tool_count":43}, "get_task_full_context":{"task_id":7},
       "search_tasks":{"keyword":"周报"}, "compare_task_versions":{"task_id":7,"left_id":1,"right_id":4},
       "read_attachment_text":{"task_id":7,"file_id":FILE},
       "search_attachment_content":{"task_id":7,"file_id":FILE,"keyword":"表格"},
@@ -74,7 +78,7 @@ class Tests(unittest.TestCase):
         # Isolate the socket and scripts from any real login.
         import shutil
         with TemporaryDirectory(dir=ROOT) as tmp:
-            for f in ("server.py","connect.py","service.py","local_files.py","document_reader.py","attachment_index.py","workflows.py","tool_metrics.py","watchlist.py"):
+            for f in ("server.py","connect.py","service.py","local_files.py","document_reader.py","attachment_index.py","workflows.py","tool_metrics.py","watchlist.py","activity.py","planning.py"):
                 shutil.copy(ROOT/f,tmp)
             with patch.dict(globals(),ROOT=Path(tmp)):
                 prev=os.getcwd()
@@ -96,7 +100,7 @@ class Tests(unittest.TestCase):
             q=Queries(client,1,root=self.enterContext(TemporaryDirectory()))
             for n,a in cases().items():self.assertIn("data",dispatch(q,n,a))
         self.assertEqual(set(requests),{("GET","/api/tasks/9/snapshot"),("GET","/api/task-files/"+SECOND),("GET","/api/tasks/search"),("GET","/api/task-files/"+RESULT),("GET","/api/tasks/7/snapshot"),("GET","/api/task-files/"+FILE),("GET","/api/my/workbench"),("GET","/api/students"),
-            ("GET","/api/students/1/work"),("GET","/api/students/1/schedule"),
+            ("GET","/api/my/work/5"),("GET","/api/students/1/work"),("GET","/api/students/1/schedule"),
             ("POST","/api/notifications/search"),("POST","/api/availability/query")})
     def test_not_logged_in(self):
         from server import call_local

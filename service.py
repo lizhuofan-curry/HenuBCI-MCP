@@ -10,6 +10,8 @@ from difflib import unified_diff
 from document_reader import read_document, ocr_engine
 import attachment_index
 import workflows
+import activity
+import planning
 import watchlist
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, validate_call
 
@@ -18,9 +20,11 @@ from local_files import LocalFiles, Problem, MAX_BYTES, ALLOWED, PREVIEW
 FileId = Annotated[str,Field(
             pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")]
 ID = Annotated[int, Field(gt=0, le=9007199254740991)]
+Clock = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
+TaskBatch = Annotated[list[ID], Field(min_length=1,max_length=3)]
 Section = Literal["todo", "due", "review"]
 TOOLS = {}
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 TextQuery = Annotated[str,Field(min_length=1,max_length=100)]
 DocLimit = Annotated[int,Field(ge=1,le=20)]
 DocOffset = Annotated[int,Field(ge=0,le=10485760)]
@@ -55,10 +59,12 @@ def today():
 class Queries:
     def __init__(self, client, me, name=None, root=None):
         self.client, self.me, self.name = client, int(me), name
+        self.work_seen = {}
         self.files = LocalFiles(root, client.base_url, me) if root else None
 
     def _authorize(self, response):
         if response.status_code in (401, 403):
+            self.work_seen.clear()
             if self.files:
                 self.files.cleanup(logout=True)
             if response.status_code == 401:
@@ -93,6 +99,9 @@ class Queries:
         if r.status_code == 404 and path.endswith("/snapshot") and "application/json" in r.headers.get("content-type",""):
             if r.json().get("code") in ("TASK_NOT_FOUND","ROUND_NOT_FOUND"):
                 raise Problem("任务或轮次不存在，请核对编号。")
+        if r.status_code == 404 and path.startswith("my/work/"):
+            self.work_seen.pop(int(path.rsplit("/",1)[1]), None)
+            raise Problem("工作记录已删除或站点未提供详情接口。")
         if r.status_code in (404,405):
             raise Problem("当前后端未提供此只读接口，未调用旧接口。")
         if r.status_code != 200:
@@ -363,6 +372,51 @@ class Queries:
                 raise Problem("页码超出文件范围。")
             out.update(page=page, totalPages=total)
         return dict(out, image={"mimeType":mime,"data":b64encode(r.content).decode("ascii")})
+
+    @tool
+    def get_week_schedule(self, week:Annotated[int,Field(ge=1,le=30)]|None=None,
+                          day:date|None=None) -> dict:
+        """查本人当前学期指定教学周的每日课表、节次、地点。week 与日期 day 二选一，均省略查本周。"""
+        return planning.schedule(self, week, day)
+
+    @tool
+    def get_task_calendar(self, start:date|None=None,
+                          days:Annotated[int,Field(ge=1,le=31)]=7,
+                          offset:Annotated[int,Field(ge=0,le=10000)]=0) -> dict:
+        """按北京时间查本人待交截止日历，默认今天起七天。未定日期单列，nextOffset 非空时续查。"""
+        return planning.calendar(self, start, days, offset)
+
+    @tool
+    def find_meeting_slots(self, member_ids:Annotated[list[ID],Field(min_length=1,max_length=15)],
+                           start:date|None=None, days:Annotated[int,Field(ge=1,le=7)]=7,
+                           minutes:Annotated[int,Field(ge=15,le=360)]=60,
+                           earliest:Clock="08:00", latest:Clock="21:00",
+                           limit:Annotated[int,Field(ge=1,le=10)]=3) -> dict:
+        """推荐未来几天本人和指定成员的共同空闲组会时段。输入内部编号，自动含本人。北京时间，仅依据课表，不发邀请。"""
+        return planning.meetings(self, member_ids, start, days, minutes, earliest, latest, limit)
+
+    @tool
+    def plan_task_slots(self, task_ids:TaskBatch, start:date|None=None,
+                        days:Annotated[int,Field(ge=1,le=7)]=7,
+                        minutes:Annotated[int,Field(ge=15,le=360)]=60) -> dict:
+        """联合本人课表与最多 3 项本人正在执行的任务，按截止时间给出互不重叠的建议工作时段。不分配任务，不写入日历。"""
+        return planning.plan(self, task_ids, start, days, minutes)
+
+    @tool
+    def get_work_record_detail(self, work_id:ID) -> dict:
+        """查看本人某工作记录当前正文、修订号及同一会话观察过的状态。网站不提供逐版旧正文。"""
+        return activity.detail(self, work_id)
+
+    @tool
+    def get_work_history(self, start:date, end:date,
+                         cursor:Annotated[str,Field(max_length=240)]="") -> dict:
+        """本人工作历史，含首尾最多 93 天。按创建、最后更新、完成时间筛选。nextCursor 非空请传 cursor 续查。"""
+        return activity.work_history(self, start, end, cursor)
+
+    @tool
+    def get_weekly_activity(self, day:date|None=None, task_ids:TaskBatch|None=None) -> dict:
+        """生成北京时间周一至周日个人周报草稿。工作记录与本人提交、收到的验收分开统计。最多显式指定 3 项任务，省略仅查工作。检查 remaining，不发布。"""
+        return activity.weekly(self, day, task_ids)
 
     @tool
     def list_work_records(self, cursor:Annotated[str,Field(max_length=240)]="") -> dict:

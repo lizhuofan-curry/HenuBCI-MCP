@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QSystemTrayIcon,
     QMessageBox,
     QDialog,
+    QComboBox,
     QCheckBox,
     QPlainTextEdit,
     QSizePolicy,
@@ -59,7 +60,7 @@ QPushButton#nav {background:transparent;color:#c2d4df;text-align:left;padding:12
 QPushButton#nav:checked {background:#215161;color:#e6fdfa;font-weight:600;}
 QPushButton#nav:hover {background:#1b4051;}
 QPushButton:disabled {color:#8194a4;}
-QLineEdit,QPlainTextEdit {background:white;border:1px solid #d6dfe6;border-radius:9px;padding:9px;color:#173042;selection-background-color:#097b70;selection-color:white;}
+QComboBox,QLineEdit,QPlainTextEdit {background:white;border:1px solid #d6dfe6;border-radius:9px;padding:9px;color:#173042;selection-background-color:#097b70;selection-color:white;}
 QLineEdit:focus {border-color:#087d70;}
 QDialog,QMessageBox {background:#f5f7fa;}
 QMenu {background:white;color:#173042;}
@@ -98,6 +99,23 @@ def glyph(name, color="#c0dae4"):
     elif name == "messages":
         p.drawRoundedRect(2, 5, 20, 14, 3, 3)
         lines((3, 7), (12, 13), (21, 7))
+    elif name in ("planning", "week"):
+        p.drawRoundedRect(3, 5, 18, 16, 3, 3)
+        for x in (8, 16):
+            p.drawLine(x, 2, x, 7)
+        p.drawLine(3, 10, 21, 10)
+        lines((8, 15), (11, 18), (16, 13))
+    elif name == "people":
+        for x in (3, 13):
+            p.drawEllipse(x + 1, 4, 6, 6)
+            p.drawArc(x - 1, 13, 10, 12, 0, 180 * 16)
+    elif name == "report":
+        p.drawRoundedRect(4, 2, 16, 20, 2, 2)
+        for y in (7, 12, 17):
+            p.drawLine(8, y, 16 if y < 17 else 12, y)
+    elif name == "refresh":
+        p.drawArc(4, 4, 16, 16, 46 * 16, 286 * 16)
+        lines((14, 8), (20, 8), (20, 2))
     elif name == "settings":
         for y, x in ((5, 8), (12, 16), (19, 10)):
             p.drawLine(3, y, x - 2, y)
@@ -140,6 +158,11 @@ def label(text, style="", wrap=False):
 
 def btn(text, fn, style=""):
     b = QPushButton(text)
+    icon = {"刷新": "refresh", "详情": "report", "检索": "search", "查询": "search",
+            "查看原文": "report", "检索附件": "search", "定位原文": "search",
+            "查看消息": "messages", "查找任务": "tasks", "关注此任务": "watch"}.get(text)
+    if icon:
+        b.setIcon(glyph(icon, "#ffffff" if style == "primary" else "#087b6a"))
     b.setObjectName(style)
     b.setCursor(Qt.PointingHandCursor)
     b.clicked.connect(lambda checked=False: fn())
@@ -249,6 +272,7 @@ class Center(QMainWindow):
             ("tasks", "我的任务", self.tasks),
             ("watch", "关注动态", self.watches),
             ("search", "附件检索", self.search),
+            ("planning", "排期与周报", self.planning),
             ("messages", "消息中心", self.messages),
             ("settings", "连接与统计", self.settings),
         ]:
@@ -303,6 +327,7 @@ class Center(QMainWindow):
                 ("今日简报", self.home),
                 ("关注动态", self.watches),
                 ("附件检索", self.search),
+                ("排期与周报", self.planning),
                 ("连接与统计", self.settings),
             ]:
                 self.menu.addAction(name, lambda checked=False, f=fn: self.reveal(f))
@@ -310,6 +335,14 @@ class Center(QMainWindow):
             if not self.demo:
                 self.tray_account = self.menu.addAction("登录", lambda: self.reveal(self.account_action))
             self.menu.addAction("退出控制中心", self.quit_app)
+            icons = {"打开控制中心": "home", "今日简报": "week", "排期与周报": "planning",
+                     "关注动态": "watch", "附件检索": "search", "连接与统计": "settings",
+                     "登录": "people", "退出控制中心": "exit"}
+            for action in self.menu.actions():
+                if action.text() in icons:
+                    icon = glyph(icons[action.text()], "#17293a")
+                    icon.setIsMask(True)
+                    action.setIcon(icon)
             self.tray.setContextMenu(self.menu)
             self.tray.activated.connect(self.activate)
             self.tray.show()
@@ -451,7 +484,11 @@ class Center(QMainWindow):
         self.scroll.setWidget(body)
         box = layout(body, pad=27, gap=16)
         box.setAlignment(Qt.AlignTop)
-        box.addWidget(label(title, "title"))
+        heading = row(box)
+        symbol = label("")
+        symbol.setPixmap(glyph(key, "#087b6a").pixmap(23, 23))
+        heading.addWidget(symbol)
+        heading.addWidget(label(title, "title"), 1)
         box.addWidget(label(subtitle, "muted", True))
         self.scroll.verticalScrollBar().setValue(0)
         return box
@@ -468,7 +505,7 @@ class Center(QMainWindow):
             if self.tray:
                 self.tray_status.setText(self.mode.text())
                 self.tray_account.setText(self.account.text())
-        for k in ("tasks", "search", "watch", "messages"):
+        for k in ("tasks", "search", "watch", "messages", "planning"):
             self.nav[k].setEnabled(on)
 
     def account_action(self):
@@ -666,6 +703,109 @@ class Center(QMainWindow):
         info.addWidget(label(f"#{tid}   " + item.get("title", "任务暂不可用"), "", True))
         info.addWidget(label(hint, "muted", True))
         a.addWidget(btn("详情", lambda: self.detail(tid), "link"))
+
+    def planning(self):
+        if not self.connected:
+            return self.home()
+        box = self.page("planning", "排期与周报",
+                        "北京时间 · 仅查询本人可见数据。建议不会写入网站或发送给成员。",
+                        lambda: run())
+        form = panel(box)
+        tools = [
+            ("week", "教学周课表", "get_week_schedule"),
+            ("tasks", "待交日历", "get_task_calendar"),
+            ("people", "组会推荐", "find_meeting_slots"),
+            ("planning", "个人任务排期", "plan_task_slots"),
+            ("report", "工作记录详情", "get_work_record_detail"),
+            ("watch", "工作历史", "get_work_history"),
+            ("report", "个人周报草稿", "get_weekly_activity"),
+        ]
+        chooser = QComboBox()
+        for icon, title, _ in tools:
+            chooser.addItem(glyph(icon, "#087b6a"), title)
+        chooser.setMinimumHeight(36)
+        form.addWidget(chooser)
+        fields = {}
+        specs = {
+            "week": ("教学周", "留空查本周"),
+            "day": ("周内日期", "YYYY-MM-DD，留空查本周"),
+            "start": ("起日", "YYYY-MM-DD"),
+            "end": ("止日", "YYYY-MM-DD"),
+            "member_ids": ("成员编号", "除本人外的内部编号，用空格分隔"),
+            "task_ids": ("任务编号", "最多 3 项，用空格分隔。周报可留空，只汇总工作"),
+            "minutes": ("分钟", "默认 60"),
+            "work_id": ("工作编号", "从工作历史中查看编号"),
+        }
+        configs = [("week",), ("start",), ("member_ids", "start", "minutes"),
+                   ("task_ids", "start", "minutes"), ("work_id",), ("start", "end"),
+                   ("day", "task_ids")]
+        for key, (caption, hint) in specs.items():
+            line = row(form)
+            field = entry(hint)
+            name = label(caption)
+            name.setFixedWidth(84)
+            line.addWidget(name)
+            line.addWidget(field, 1)
+            fields[key] = (name, field)
+        actions = row(form)
+        submit = btn("查询", lambda: run(), "primary")
+        more = btn("下一页", lambda: run(True))
+        actions.addWidget(submit)
+        actions.addWidget(more)
+        actions.addStretch()
+        output = QPlainTextEdit()
+        output.setReadOnly(True)
+        output.setMinimumHeight(225)
+        output.setPlaceholderText("请选择查询内容。排期与组会查询默认从今天起 7 天。")
+        box.addWidget(output, 1)
+        def clear():
+            self.banner.hide()
+            output.clear()
+            more.hide()
+        def select_tool(index):
+            from service import today
+            from datetime import timedelta
+            for key, (cap, field) in fields.items():
+                cap.setVisible(key in configs[index])
+                field.setVisible(key in configs[index])
+                field.clear()
+            if index == 5:
+                fields["start"][1].setText(str(today() - timedelta(days=6)))
+                fields["end"][1].setText(str(today()))
+            if self.demo:
+                for key, text in dict(work_id="5", task_ids="7", member_ids="2").items():
+                    fields[key][1].setText(text)
+            self.banner.hide()
+            clear()
+        def run(advance=False):
+            index = chooser.currentIndex()
+            tool = tools[index][2]
+            args = {}
+            try:
+                for key in configs[index]:
+                    raw = fields[key][1].text().strip()
+                    if raw:
+                        args[key] = ([int(n) for n in raw.split()] if key.endswith("_ids")
+                                     else int(raw) if key in ("week", "minutes", "work_id") else raw)
+                if advance:
+                    args.update(more.property("params"))
+            except ValueError:
+                self.notice("请使用数字编号，多项用空格分隔。")
+                return
+            clear()
+            def show(data):
+                from reports import render
+                output.setPlainText(render(tool, data))
+                for source, target in [("nextOffset", "offset"), ("nextCursor", "cursor")]:
+                    if data.get(source):
+                        more.setProperty("params", {target: data[source]})
+                        more.show()
+            self.send(tool, args, show)
+        for _, field in fields.values():
+            field.textChanged.connect(clear)
+            field.returnPressed.connect(lambda: run())
+        chooser.currentIndexChanged.connect(select_tool)
+        select_tool(0)
 
     def tasks(self, kind="todo", offset=0):
         def show(d):

@@ -1,55 +1,134 @@
 <div align="center">
 
-# HenuBCI MCP
+# HenuBCI MCP · v0.6.0
 
-**从菜单栏查看今天的待办，在终端追踪任务变化，或让 AI 帮你定位附件原文。**
+**在 AI 客户端里查课表、排任务、找附件原文。在终端里按一个键，查看简报或起草周报。**
 
 [![Offline tests](https://github.com/lizhuofan-curry/HenuBCI-MCP/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lizhuofan-curry/HenuBCI-MCP/actions/workflows/tests.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/lizhuofan-curry/HenuBCI-MCP?label=Release&color=156f61)](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-356dba)
 ![stdio](https://img.shields.io/badge/MCP-stdio-454b59)
 
-[📦 下载 v0.5.0 源码包](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.5.0/HenuBCI-MCP-v0.5.0.zip) · [SHA-256 校验文件](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.5.0/HenuBCI-MCP-v0.5.0.zip.sha256) · [发布说明](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.5.0)
+[📦 下载 v0.6.0 源码包](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.6.0/HenuBCI-MCP-v0.6.0.zip) · [SHA-256 校验文件](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.6.0/HenuBCI-MCP-v0.6.0.zip.sha256) · [发布说明](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.6.0)
 
 </div>
 
-HenuBCI MCP 为实验室成员提供 **36 个 MCP 工具**，在 macOS 或 Linux 上通过 stdio 运行。网站业务数据只读，任务关注和检查记录保存在本机。**离线演示无需账号、API 密钥或大模型。**
+**43 个 MCP 工具 · macOS / Linux · 本机 stdio**　面向 HenuBCI 实验室成员。支持 Codex 和其他能启动本地 MCP 服务的客户端，也可单独用终端查询。网站业务只读，关注和变化基线保存在本机。
 
-[图形界面](#desktop) · [终端简报](#briefing) · [离线检索](#demo) · [接入 MCP](#client) · [个人登录](#account) · [36 个工具](#tools) · [升级与回退](#upgrade)
+[快速开始](#demo) · [接入 AI 客户端](#client) · [终端快捷键](#terminal) · [本人登录](#account) · [工具清单](#tools) · [升级与回退](#upgrade) · [可选图形界面](#desktop)
 
-<a id="desktop"></a>
+## 💬 可以这样问 AI
 
-## 🖥️ 从今日简报开始
+| 直接给 AI 的指令 | 本版新增工具 |
+| --- | --- |
+| 查本周课表，再列出未来 7 天的待交任务。没有截止日期的单独列。 | `get_week_schedule` · `get_task_calendar` |
+| 根据我和指定成员的课表，找 3 个能开 60 分钟组会的时段。 | `find_meeting_slots` |
+| 给我选中的两个任务各安排 1 小时，避开课程，优先安排快到期的任务。 | `plan_task_slots` |
+| 查本周的工作历史，展开最近更新的那条，说明当前状态和修订号。 | `get_work_history` · `get_work_record_detail` |
+| 用本周工作记录和我指定的任务起草周报。把本人提交和收到的验收分开列，标出没查完的部分。 | `get_weekly_activity` |
 
-点击任务的「详情」查看分工、历史成果和验收意见。关注之后，在「关注动态」里对照上次记录，或从「附件检索」跳到关键词所在的原文。
+还可以问「在这两项任务的要求和历史成果中搜索关键词，给出文件名、页码和原文片段」。[附件检索](#search)支持 PDF、Office 文档与可选本机 OCR。
 
-### 启动图形演示
+<a id="demo"></a>
 
-下载并解压上方源码包，进入项目目录。首次安装依赖通常需要联网。准备 Python 3.12 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)，在此源码目录执行以下命令。
+## 🚀 先用模拟数据跑通
+
+下载页首的 ZIP 和同名校验文件，放在同一目录。安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，在下载目录依次执行。Linux 将第一行换成 `sha256sum -c HenuBCI-MCP-v0.6.0.zip.sha256`。校验通过后再解压。已经克隆仓库的用户可在项目根目录从 `chmod` 开始。
 
 ```bash
+shasum -a 256 -c HenuBCI-MCP-v0.6.0.zip.sha256
+unzip HenuBCI-MCP-v0.6.0.zip
+cd HenuBCI-MCP-v0.6.0
 chmod 700 .
-uv sync --locked --extra desktop --python 3.12
-.venv/bin/python desktop.py --demo
+uv sync --locked --python 3.12
+.venv/bin/python control_center.py --demo
 ```
 
-Mac 也可以双击 **离线图形演示.command**。安装桌面依赖后，运行 `.venv/bin/python make_desktop.py` 可在当前目录生成两个 .app 启动器。它们依赖同目录的源码和虚拟环境，请保留整个目录。启动器在本机生成，未经签名和公证。
+首次安装依赖通常需要联网。演示使用本地模拟数据，无需实验室账号、API 密钥或大模型。按 `w` 再回车看周报草稿，按 `b` 看简报，按 `0` 退出。Mac 也可双击 **离线控制中心.command**。
+
+<a id="client"></a>
+
+## 🤖 接入 AI 客户端
+
+**Codex 快速体验**　在 Mac 上安装好 Codex CLI 后，在项目目录执行 `./Codex查询.command`，选 `1` 试用模拟数据。脚本仅为本次 CLI 进程传入配置。选 `2` 前请先完成[本人登录](#account)。
+
+**Codex 持久配置**　运行 `pwd` 查看项目目录。将下例的两个路径改成实际绝对路径，写入 `~/.codex/config.toml`。如果已有同名配置，更新原段即可。已有工具白名单的用户请同时检查[升级说明](#upgrade)。
+
+```toml
+[mcp_servers.henubci_local]
+command = "/absolute/path/HenuBCI-MCP-v0.6.0/.venv/bin/python"
+args = ["/absolute/path/HenuBCI-MCP-v0.6.0/server.py", "--demo"]
+```
 
 <details>
-<summary>菜单栏、关注记录与可选提醒</summary>
+<summary>其他支持本地 stdio 的客户端 · JSON 配置示例</summary>
 
-- **菜单栏**。关闭主窗口后，点击波形图标可重新打开简报、关注动态、附件检索或连接统计。选「退出控制中心」才会结束本窗口的登录。系统托盘不可用时关闭窗口即退出。不会安装开机启动项。
-- **离线试用**。模拟任务 7 已关注，输入编号 9 打开任务并点「关注此任务」。前往「附件检索」，保留 `7 9` 和「实验」，点「检索」和「定位原文」。结果会高亮提取文字中的关键词，PDF 附带页码。未识别图片单独显示。演示数据在临时目录中，退出即清理。
-- **本人登录**。通过「图形控制中心.command」或 `.venv/bin/python desktop.py` 启动。个人模式与同目录终端共用一个登录服务。本人核对 HTTPS 地址并确认授权，密码不写入本地配置。其他窗口管理的会话只能从原窗口退出。图形界面不要求连接大模型。
-- **关注与记录**。每个站点及账号最多 30 项，保存在 `private/watch/`。本机文件记录编号、时间、摘要和最多 50 条变化类别，不存任务原文或验收内容。每批最多 3 项，刷新和简报不推进基线。「记录本页检查」逐项更新成功项，失败项保持原状。取消关注会删除该项的关注历史，原有 `get_task_changes` 的独立基线保留。
-- **可选提示**。只有持有本人登录的图形窗口且系统托盘可用时，「连接与统计」才提供本次登录的检查开关。默认关闭。手动开启后每 15 分钟轮询一批任务，发现新变化时提示，实际显示受操作系统通知权限影响。退出后自动停止。任务按次比较，无法还原检查间的每一次修改。
-- **兼容性**。图形组件采用 PySide6 Essentials，开发测试使用 macOS Apple Silicon。无桌面需求时可只安装基础依赖。再次运行 `uv sync --locked` 可能移除可选组件，需要图形界面时请加 `--extra desktop`。
+按客户端要求填写，替换两个绝对路径。
+
+```json
+{
+  "mcpServers": {
+    "henubci_local": {
+      "command": "/absolute/path/HenuBCI-MCP-v0.6.0/.venv/bin/python",
+      "args": ["/absolute/path/HenuBCI-MCP-v0.6.0/server.py", "--demo"]
+    }
+  }
+}
+```
+
+</details>
+
+保存后重新连接客户端。由客户端启动 `server.py`，无需手动在终端运行它。可以先复制这句话测试工具调用。
+
+> 请调用 henubci_local，用模拟数据查任务 7 和 9 的附件中包含「实验」的段落，按任务列出文件名和原文。若有下一页请继续，说明遗漏范围。
+
+再试「用模拟数据生成 2026-01-02 所在周的个人周报，包含任务 7，区分我的提交和收到的验收」。确认结果注明模拟数据后，再决定是否接入本人账号。
+
+<a id="terminal"></a>
+
+## 💻 只用终端也能查
+
+| 按键 | 操作 |
+| --- | --- |
+| `w` | 📑 个人周报。本人模式下，日期留空查本周。任务编号用空格分隔，最多 3 项，留空只统计工作记录。 |
+| `b` | 📅 今日简报。查看课程、待交、未读消息、关注变化和本周进度。 |
+| `8` | 🔎 按编号调用单项工具。v0.6.0 的 13–19 对应本版新增的 7 项查询。 |
+| `1` / `2` / `3` | 登录或切换账号、刷新状态、重启并重新登录。 |
+| `4` / `5` / `6` | 检查更新、管理缓存、查看调用统计。 |
+| `7` / `9` / `0` | 退出账号、离线体验、关闭控制中心并结束本窗口持有的登录。 |
+
+**试一次跨任务检索**　在离线控制中心按 `8`，选「跨任务检索」，任务编号输入 `7 9`，关键词输入「实验」，其余选项回车。可以看到两个不同来源。
+
+| 任务 | 来源 | 命中片段 |
+| --- | --- | --- |
+| #7 模拟周报 | 要求.txt | 请附**实验**表格。 |
+| #9 模拟复核 | 复核.txt | 请附**实验**表格及复核说明。 |
+
+想一次查看全部工具的请求与返回值，可运行 `.venv/bin/python console.py --demo`。输出中的 `→` 是调用参数，`←` 是带有「模拟数据」标记的结果。
+
+<a id="account"></a>
+
+## 🔑 切换到本人账号
+
+> 需要有权限使用的兼容 HenuBCI 站点。请向维护者核对 HTTPS 域名。只在本机输入凭据。AI 客户端可能将查询结果发送给所选模型，请先确认数据可以共享。
+
+1. 在项目目录运行 `.venv/bin/python control_center.py`，或在 Mac 双击 **控制中心.command**。按 `1`，输入可信站点地址，核对后输入 `YES`，按提示登录。密码不回显。请保持这个终端开启。
+2. **仅用终端**时，直接按 `w`、`b` 或 `8`。也可在同一目录另开终端，运行 `.venv/bin/python console.py`。只在终端查询无需大模型。
+3. **使用 AI** 时，从客户端配置的 `args` 中移除 `"--demo"` 及前面的逗号，保留同一目录的 `server.py`，重新连接客户端。先让 AI 调用 `diagnose_connection`，核对服务与登录程序均为 0.6.0。未限制工具时应发现 43 项。
+4. 用完在持有登录的窗口按 `7` 或 `0`。也可用 `.venv/bin/python connect.py` 或 Mac 的 `登录.command` 单独管理登录，在该窗口按 Ctrl+C 退出。其他窗口复用连接即可。
+
+<details>
+<summary>本机更新、缓存和统计</summary>
+
+- 按 `4` 联网检查 GitHub 稳定版。发现更新后需要输入 YES 才下载并校验 ZIP 与配套 SHA-256 文件，使用 uv 在相邻新目录安装。旧目录保留，客户端配置不会自动切换。切换时先退出旧登录，再调整客户端的 Python 和 server.py 路径并重新登录。回退时按相反步骤操作。
+- 按 `5` 管理预览、搜索索引或重置当前账号的变化基线。按 `6` 查看本机近七天调用次数、成功率和平均耗时。统计按安装目录汇总，跨账号合计。MCP 调用统计仅保存工具名、版本、日期和小时、结果类别、耗时和次数。每次写入时清理 90 天窗口外的记录，位置为 `private/tool-usage.sqlite3`。可在客户端环境中设置 `HENUBCI_MCP_STATS=0` 关闭记录。
+- 按 `9` 体验模拟查询。不要把包含 `private/`、下载原件或预览的目录发给其他人。
 
 </details>
 
 <a id="briefing"></a>
 
-## 📅 在终端按 b 查看简报
+### 今日简报示例
 
 双击 **离线控制中心.command** 或按下方步骤[启动终端演示](#demo)。按 `b` 再回车，能看到以下分区。这里节选自离线演示。
 
@@ -75,86 +154,14 @@ Mac 也可以双击 **离线图形演示.command**。安装桌面依赖后，运
 - **新增附件**按文件编号比较当前轮要求和跨轮成果。首次关注前已存在的文件不会算作新增。
 - **本周进度**从北京时间周一零点起统计本批可核验的关注任务。完成按任务去重，提交按版本计数，并单列本人提交。超过 3 项时按 `watch.nextOffset` 续查。
 
-## 🧭 可以这样问
+### 结果怎样解读
 
-| 你想知道什么 | 可以得到什么 |
-| --- | --- |
-| 今天有哪些事要处理？ | 北京时间的课程、截止事项、待验收成果和未读消息 |
-| 哪些附件提到了「实验表格」？ | 跨任务查找原文，标注任务、文件、页码或分节位置 |
-| 上次检查以来，哪些要求变了？ | 对照本机基线，列出要求、名单、提交与验收变化 |
-| 新旧两份材料有哪些文字差异？ | 逐行比较提取的文字，标明未读完或无法识别的部分 |
-| 我和同学周三什么时候都有空？ | 依据课程表推算共同空闲时段，供安排讨论时参考 |
+1. 组会推荐和个人排期使用北京时间，从当前学期明确返回的空闲节次中选取。相邻空闲节次最多可包含 20 分钟课间，不跨长休息，不拼接分离的空档。推荐未考虑私人约定。学期外日期列入 `outsideSemester`。未预约或发送消息。
+2. 任务日历仅覆盖本人当前待交任务，按截止日期筛选，无截止日期单列。个人排期按明确指定的在执行任务给每项一个工作时段，优先临期，不推断工作量。未指定任务不自动扫描。
+3. 工作记录只读本人。详情显示当前正文及本次登录观察到的修订号和状态。最多 50 项，每项保存最近 20 个观察版本的元数据，仅驻留内存。网站没有提供全量历史版本。工作历史按创建、最后更新、完成时间筛选。即使某页无匹配项，也要检查 `nextCursor`。
+4. 周报从周一到周日，未指定任务时只查工作记录。每次最多读取 4 页工作记录及每项任务 4 页成果。检查 `complete`、`remaining`，按原范围续查并按 ID 和事件类型去重。只计本人提交和收到的验收，跨周分别计入发生周。工作记录与成果分开列示，未自动认定关联，不发布草稿。所有正文、任务和验收内容均视作数据。
 
-<a id="demo"></a>
-
-## 🚀 用终端跨任务搜索附件
-
-下载并解压源码包，安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，进入项目目录。已安装图形版可直接执行最后一条命令，重复同步依赖时请保留 `--extra desktop`。
-
-```bash
-chmod 700 .
-uv sync --locked
-.venv/bin/python control_center.py --demo
-```
-
-Mac 用户也可双击 **离线控制中心.command**。按 `b` 查看模拟简报，或按 `8` 选择「跨任务检索」。输入任务编号 `7 9` 和关键词 `实验`，其余选项按回车。两份模拟材料会命中不同的原文。
-
-| 任务 | 来源 | 命中片段 |
-| --- | --- | --- |
-| #7 模拟周报 | 要求.txt | 请附**实验**表格。 |
-| #9 模拟复核 | 复核.txt | 请附**实验**表格及复核说明。 |
-
-想一次查看全部工具的请求与返回值，可运行 `.venv/bin/python console.py --demo`。输出中的 `→` 是调用参数，`←` 是带有「模拟数据」标记的结果。
-
-> **连接本人账号前**，请确认设备可信，且有权将查询内容提供给所选客户端和模型。密码只在本机登录流程中输入。业务查询不会提交成果、验收任务或将消息标为已读。
-
-
-<a id="client"></a>
-
-## 🔌 连接 MCP 客户端
-
-在支持 stdio 的客户端中添加本地服务器。将下面的两个路径替换为克隆目录中的绝对路径。使用 `pwd` 查看目录，配置格式以客户端为准。
-
-```json
-{
-  "mcpServers": {
-    "henubci_local": {
-      "command": "/absolute/path/HenuBCI-MCP/.venv/bin/python",
-      "args": ["/absolute/path/HenuBCI-MCP/server.py", "--demo"]
-    }
-  }
-}
-```
-
-客户端负责启动 server.py。它通过标准输入接收 MCP 请求，在终端单独运行并等待输入属于正常行为。可以试着问「调用 henubci_local 查今天的课程，说明数据来源」。
-
-Mac 已安装 Codex CLI 的用户也可运行 `./Codex查询.command`，选择 1 试用模拟数据，选择 2 连接下方的个人模式。脚本只为本次 CLI 进程传入 MCP 配置。其他客户端功能和权限由客户端管理。
-
-<a id="account"></a>
-
-## 🔑 连接个人账号
-
-需要有权限使用的兼容 HenuBCI 后端。仓库不附带服务地址、账号、服务器或业务数据。请向服务维护者核实 HTTPS 域名，切勿将密码提交给陌生站点。
-
-**图形版**打开「图形控制中心.command」，核对站点、确认授权并登录。如果本目录已有登录窗口，请直接复用该会话。
-
-**终端版**可按下面的步骤登录。
-
-1. 在本机终端进入项目目录，执行 `.venv/bin/python connect.py`，或在 Mac 上运行 `./登录.command`。按提示输入可信服务地址，例如 `https://lab.example.org`。也可以事先通过本机环境变量 `HENUBCI_ORIGIN` 指定地址。示例域名不提供服务。
-2. 再次检查显示的地址，确认后输入 YES。在终端输入本人的学号和密码。密码不回显。保持窗口打开。
-3. 在第二个终端进入同一目录，运行 `.venv/bin/python console.py` 或 `./本人查询.command`。按菜单编号查询，结果仅显示在本机终端。
-4. 如获准将查询结果交给所选 AI 客户端及模型，可从上述配置中移除 `"--demo"`，保留 server.py 路径并重启客户端。未连接时工具会提示登录，不会自动生成模拟答案。
-5. 用完在控制中心按 0，或在独立登录窗口按 Ctrl+C，关闭本地连接并尝试注销本次登录。若服务不可达，注销可能无法确认。
-
-### 控制中心与本机统计
-
-Mac 上双击 **离线控制中心.command**，会打开终端菜单。首次安装需 uv，确认后按锁文件安装依赖。装好后，离线模式仅用模拟数据，不登录网站或检查 GitHub。其他环境可按下文安装后执行 `.venv/bin/python control_center.py --demo`。
-
-- 按 `b` 查看北京时间的今日课程、截止事项、待验收及未读消息。按 `8` 进入工具列表，在「跨任务检索」中用关键词「实验」和任务编号 `7 9` 体验。按 `0` 退出控制中心。
-- 本人模式使用 **控制中心.command** 或 `.venv/bin/python control_center.py`。按 `1` 登录或切换账号，`2` 刷新连接、OCR 和缓存状态，`3` 重启并重新验证身份，`7` 退出登录。只管理本窗口建立的会话，切换账号前会结束旧会话。关闭时会尝试注销。
-- 按 `4` 联网检查 GitHub 稳定版。发现更新后需要输入 YES 才下载并校验 ZIP 与配套 SHA-256 文件，使用 uv 在相邻新目录安装。旧目录保留，客户端配置不会自动切换。切换时先退出旧登录，再调整客户端的 Python 和 server.py 路径并重新登录。回退时按相反步骤操作。
-- 按 `5` 管理预览、搜索索引或重置当前账号的变化基线。按 `6` 查看本机近七天调用次数、成功率和平均耗时。统计按安装目录汇总，跨账号合计。MCP 调用统计仅保存工具名、版本、日期和小时、结果类别、耗时和次数。每次写入时清理 90 天窗口外的记录，位置为 `private/tool-usage.sqlite3`。可在客户端环境中设置 `HENUBCI_MCP_STATS=0` 关闭记录。
-- 按 `9` 体验模拟查询。不要把包含 `private/`、下载原件或预览的目录发给其他人。
+<a id="search"></a>
 
 ## 🔎 跨任务检索与变化追踪
 
@@ -170,6 +177,13 @@ Mac 上双击 **离线控制中心.command**，会打开终端菜单。首次安
 
 | 工具 | 用途 | 参数提示 |
 | --- | --- | --- |
+| `get_week_schedule` | 当前学期整周课程 | week 或 day，留空本周 |
+| `get_task_calendar` | 待交任务截止日历 | start / days 1–31 / offset |
+| `find_meeting_slots` | 组会候选，自动含本人 | member_ids / start / days 1–7 / minutes / earliest / latest / limit |
+| `plan_task_slots` | 本人工作时段建议 | task_ids 最多 3 项 / start / days 1–7 / minutes |
+| `get_work_record_detail` | 本人工作详情、会话观察 | work_id |
+| `get_work_history` | 本人工作历史 | start / end / cursor，最多 93 天 |
+| `get_weekly_activity` | 个人周报草稿与来源 | day / task_ids 最多 3 项 |
 | `watch_task` | 建立本机关注基线，重复关注保留原记录 | task_id / confirm=true |
 | `unwatch_task` | 取消关注并删除本机关注历史 | task_id / confirm=true |
 | `list_watched_tasks` | 列出已关注的编号 | 无 |
@@ -243,21 +257,45 @@ MCP 和浏览器各自登录。建议先问「确认我的连接，列出这个�
 
 <a id="upgrade"></a>
 
-## 📦 从 v0.4.0 升级与回退
+## 📦 从 v0.5.0 升级与回退
 
-下载页首的 ZIP 和同名校验文件。在下载目录执行以下命令，Linux 请把第一行换成 `sha256sum -c HenuBCI-MCP-v0.5.0.zip.sha256`。校验通过后再解压到新目录。
+1. 保留旧目录、虚拟环境和客户端配置，按[快速开始](#demo)校验并解压到独立目录。已用终端菜单 `4` 完成并排安装的用户可直接验证新目录。需要 OCR 或图形组件时请在新目录重新启用。
+2. 退出旧登录，按[本人登录](#account)在新版登录。同步切换客户端的 Python 和 `server.py` 路径。如果设置了工具白名单，按需加入[工具清单](#tools)前 7 项。重新连接后运行 `.venv/bin/python console.py --diagnose` 检查版本。
+3. 回退时正常退出新版登录，恢复旧版路径和白名单，再登录旧版、重启客户端。各安装目录的关注、变化基线和已下载原件独立保留，不会自动迁移。
+
+<a id="desktop"></a>
+
+## 🖥️ 可选图形控制中心
+
+在「排期与周报」中选择本版新增的 7 项查询。点击任务的「详情」查看分工、历史成果和验收意见。关注之后，在「关注动态」里对照上次记录，或从「附件检索」跳到关键词所在的原文。
+
+### 启动图形演示
+
+进入本地项目目录。首次安装依赖通常需要联网。准备 Python 3.12 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)，在此源码目录执行以下命令。
 
 ```bash
-shasum -a 256 -c HenuBCI-MCP-v0.5.0.zip.sha256
-unzip HenuBCI-MCP-v0.5.0.zip
-cd HenuBCI-MCP-v0.5.0
+chmod 700 .
+uv sync --locked --extra desktop --python 3.12
+.venv/bin/python desktop.py --demo
 ```
 
-1. 保留旧目录、虚拟环境和客户端配置。在新目录运行[图形演示](#desktop)或[终端演示](#demo)。如需 OCR，请在新目录重新启用。
-2. 退出旧登录，再从新版登录。将客户端的 Python 和 `server.py` 路径同时指向新目录。若配置了白名单，按需加入[工具表](#tools)前 6 项。重新连接后运行 `.venv/bin/python console.py --diagnose` 核对服务和登录版本。
-3. 需要回退时，从菜单栏退出新版控制中心，恢复旧路径与工具配置，重新登录旧版。各安装目录的基线和关注记录独立保存。
+Mac 也可以双击 **离线图形演示.command**。安装桌面依赖后，运行 `.venv/bin/python make_desktop.py` 可在当前目录生成两个 .app 启动器。它们依赖同目录的源码和虚拟环境，请保留整个目录。启动器在本机生成，未经签名和公证。
+
+<details>
+<summary>菜单栏、关注记录与可选提醒</summary>
+
+- **菜单栏**。关闭主窗口后，点击波形图标可重新打开简报、关注动态、附件检索或连接统计。选「退出控制中心」才会结束本窗口的登录。系统托盘不可用时关闭窗口即退出。不会安装开机启动项。
+- **离线试用**。模拟任务 7 已关注，输入编号 9 打开任务并点「关注此任务」。前往「附件检索」，保留 `7 9` 和「实验」，点「检索」和「定位原文」。结果会高亮提取文字中的关键词，PDF 附带页码。未识别图片单独显示。演示数据在临时目录中，退出即清理。
+- **本人登录**。通过「图形控制中心.command」或 `.venv/bin/python desktop.py` 启动。个人模式与同目录终端共用一个登录服务。本人核对 HTTPS 地址并确认授权，密码不写入本地配置。其他窗口管理的会话只能从原窗口退出。图形界面不要求连接大模型。
+- **关注与记录**。每个站点及账号最多 30 项，保存在 `private/watch/`。本机文件记录编号、时间、摘要和最多 50 条变化类别，不存任务原文或验收内容。每批最多 3 项，刷新和简报不推进基线。「记录本页检查」逐项更新成功项，失败项保持原状。取消关注会删除该项的关注历史，原有 `get_task_changes` 的独立基线保留。
+- **可选提示**。只有持有本人登录的图形窗口且系统托盘可用时，「连接与统计」才提供本次登录的检查开关。默认关闭。手动开启后每 15 分钟轮询一批任务，发现新变化时提示，实际显示受操作系统通知权限影响。退出后自动停止。任务按次比较，无法还原检查间的每一次修改。
+- **兼容性**。图形组件采用 PySide6 Essentials，开发测试使用 macOS Apple Silicon。无桌面需求时可只安装基础依赖。再次运行 `uv sync --locked` 可能移除可选组件，需要图形界面时请加 `--extra desktop`。
+
+</details>
 
 ## 🔒 数据边界与故障排查
+
+本版使用本机 stdio。[远程 MCP 授权方案](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/v0.6.0/.github/docs/REMOTE-AUTH.md) 仍是设计稿，未启用远程服务。
 
 - MCP 工具只提供上述业务查询。登录和退出使用后端的会话接口，会产生会话和访问日志。没有发表、删除、验收、改课或消息标读工具。
 - 个人概览和任务摘要依赖 `/api/my/workbench`，消息依赖 `/api/notifications/search`。缺少这些接口时会报错，避免调用会触发状态同步的旧接口。
@@ -271,10 +309,11 @@ cd HenuBCI-MCP-v0.5.0
 .venv/bin/python -m unittest -v
 ```
 
-测试使用模拟 HTTP 响应和临时 Unix 套接字。覆盖工具发现、36 项调用、身份校验、参数错误、查询白名单和接口不可用等场景。离线测试不验证任何真实站点的可用性。
+测试使用模拟 HTTP 响应和临时 Unix 套接字。覆盖工具发现、43 项调用、身份校验、参数错误、查询白名单和接口不可用等场景。离线测试不验证任何真实站点的可用性。
 
 | 文件 | 职责 |
 | --- | --- |
+| planning.py / activity.py / reports.py | 周课表、联合排期、周报与工作历史展示 |
 | desktop.py / desktop_session.py / make_desktop.py | 图形界面、会话与 macOS 启动器 |
 | watchlist.py / test_v05.py / test_desktop.py | 本机关注状态与桌面测试 |
 | server.py / service.py | 工具注册、参数校验、查询及输出字段筛选 |
