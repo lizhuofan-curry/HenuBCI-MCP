@@ -21,6 +21,9 @@ def call_local(name, args):
                     "search_all_attachments",
                     "compare_attachments",
                     "get_daily_briefing",
+                    "check_watched_tasks",
+                    "get_personal_briefing",
+                    "watch_task",
                     "get_task_changes",
                     "get_task_timeline",
                     "get_task_progress",
@@ -103,6 +106,9 @@ def make_server(demo=False):
         invoke.__signature__ = sig.replace(return_annotation=output)
         invoke.__annotations__ = {**fn.__annotations__, "return": output}
         read_only = name not in (
+            "watch_task",
+            "unwatch_task",
+            "check_watched_tasks",
             "preview_attachment",
             "download_attachment",
             "clear_preview_cache",
@@ -111,7 +117,7 @@ def make_server(demo=False):
         mcp.tool(
             annotations=ToolAnnotations(
                 readOnlyHint=read_only,
-                destructiveHint=name == "clear_preview_cache",
+                destructiveHint=name in ("clear_preview_cache", "unwatch_task"),
                 idempotentHint=read_only,
                 openWorldHint=not demo,
             )

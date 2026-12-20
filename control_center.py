@@ -20,12 +20,26 @@ from workflows import baseline_folder
 from updates import latest, stage, version, REPO
 
 
+def tag(icon, label):
+    """Keep the label usable on terminals with a limited character set."""
+    try:
+        icon.encode(getattr(sys.stdout, "encoding", None) or "utf-8")
+    except UnicodeEncodeError:
+        return label
+    return f"{icon} {label}"
+
+
 def usage(path=DB):
     if path.is_symlink():
         # The optional macOS statistics dashboard shares this one database.
         shared = Path.home().resolve() / "Library/Application Support/HenuBCI-Stats/tool-usage.sqlite3"
-        if (path != DB or path.resolve() != shared or not shared.is_file()
-                or shared.stat().st_uid != os.getuid() or shared.parent.stat().st_mode & 0o077):
+        if (
+            path != DB
+            or path.resolve() != shared
+            or not shared.is_file()
+            or shared.stat().st_uid != os.getuid()
+            or shared.parent.stat().st_mode & 0o077
+        ):
             return []
         path = shared
     if not path.is_file():
@@ -70,6 +84,7 @@ class Center:
             from demo import fixture
 
             self.mock = fixture()
+            self.mock.watch_task(7, True)
 
     def close(self):
         self.stack.close()
@@ -185,12 +200,25 @@ class Center:
                 if tool in TOOLS:
                     print(f"{tool:28} {n:5} {success:6.1f}% {ms:9.1f}")
         elif choice == "b":
-            data = self.call("get_daily_briefing")
-            print("【模拟数据】" if self.demo else "【本人】", data["day"], "今日简报")
+            from watchlist import report_rows, names
+
+            data = self.call("get_personal_briefing")
+            print()
+            print(tag("📅", "今日简报"), data["day"], "【模拟数据】" if self.demo else "【本人】")
+            print("─" * 58)
 
             def clean(t):
                 return "".join(c for c in str(t) if c.isprintable())[:120]
 
+            print(
+                tag("📋", "网站工作台 · 课程"),
+                data["courseTotal"],
+                "节 · 24 小时内截止",
+                len(data["deadlines"]["within24h"]),
+                "项 · 未读",
+                sum(m["unread"] for m in data["unreadByTask"]["messages"]),
+                "条",
+            )
             for course in data["courses"]:
                 print(
                     "  课程",
@@ -212,8 +240,27 @@ class Center:
             print("  待交", due["totalTodo"], "项 · 待验收", data["reviews"]["total"], "项")
             for msg in data["unreadByTask"]["messages"]:
                 print("  未读", msg["unread"], "条", clean(msg["title"]))
+            focus, files, weekly = report_rows(data)
+            changes = [
+                f"#{item['taskId']}  {clean(item.get('title', ''))}  "
+                + clean(item.get("issue") or names(item) or "本次检查无变化")
+                for item in data["watch"]["items"]
+            ]
+            watch = ("关注任务变化 · 对比本机上次记录", changes or ["暂无关注"])
+            for icon, (heading, lines) in [
+                ("📌", focus),
+                ("🔔", watch),
+                ("📂", files),
+                ("📊", weekly),
+            ]:
+                print()
+                print(tag(icon, heading))
+                for line in lines:
+                    print("   " + clean(line))
+            if data["watch"]["nextOffset"] is not None:
+                print("  按 8 选择个人简报，续查偏移量", data["watch"]["nextOffset"])
             if not data["complete"]:
-                print("部分栏目仅显示首页，请在查询工具中续查。")
+                print("有栏目未读全或无法核验，请在查询工具中复查。")
         elif choice == "8":
             from console import main as console_main
             import asyncio
@@ -240,11 +287,18 @@ def main():
                 if initial:
                     choice, initial = initial, None
                 else:
-                    print("\n  1 登录或切换账号      2 刷新连接状态      3 重启并重新登录")
-                    print("  4 检查版本更新        5 缓存管理          6 本机调用统计")
-                    print("  7 退出账号            8 查询工具          9 离线体验")
-                    print("  b 今日简报")
-                    print("  0 关闭控制中心（同时退出本窗口的登录）")
+                    print()
+                    for row, entries in enumerate([
+                        (("🔑", "登录或切换账号"), ("🔄", "刷新连接状态"), ("🔁", "重启并重新登录")),
+                        (("📦", "检查版本更新  "), ("📂", "缓存管理    "), ("📊", "本机调用统计")),
+                        (("🔒", "退出账号      "), ("🔎", "查询工具    "), ("🧪", "离线体验")),
+                    ]):
+                        print("    ".join(
+                            f"  {row * 3 + col} {tag(*entry)}"
+                            for col, entry in enumerate(entries, 1)
+                        ))
+                    print("  b", tag("📅", "今日简报"))
+                    print("  0", tag("🚪", "关闭控制中心（同时退出本窗口的登录）"))
                     choice = input("请选择：").strip()
                 if choice == "0":
                     break

@@ -28,3 +28,6 @@ logs/
 
 .personal.lock
 .personal.sock.stale-*
+
+.desktop-*.lock
+*.app/

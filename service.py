@@ -10,6 +10,7 @@ from difflib import unified_diff
 from document_reader import read_document, ocr_engine
 import attachment_index
 import workflows
+import watchlist
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, validate_call
 
 from local_files import LocalFiles, Problem, MAX_BYTES, ALLOWED, PREVIEW
@@ -19,7 +20,7 @@ FileId = Annotated[str,Field(
 ID = Annotated[int, Field(gt=0, le=9007199254740991)]
 Section = Literal["todo", "due", "review"]
 TOOLS = {}
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 TextQuery = Annotated[str,Field(min_length=1,max_length=100)]
 DocLimit = Annotated[int,Field(ge=1,le=20)]
 DocOffset = Annotated[int,Field(ge=0,le=10485760)]
@@ -533,6 +534,40 @@ class Queries:
         next 非空或 issues 有未识别页时，不得声称已搜完整份附件。"""
         return self._document(task_id,file_id,round_id,before,start,offset,limit,ocr,keyword)
 
+
+    @tool
+    def watch_task(self, task_id:ID, confirm:StrictBool) -> dict:
+        """仅在本人明确要求关注时传 confirm=true，首次保存本机摘要，重复关注不覆盖。"""
+        if confirm is not True:
+            raise Problem("请确认关注。")
+        return watchlist.watch(self,task_id)
+
+    @tool
+    def unwatch_task(self, task_id:ID, confirm:StrictBool) -> dict:
+        """仅在本人明确确认取消关注并删除本机关注历史时传 confirm=true。"""
+        if confirm is not True:
+            raise Problem("请确认取消关注。")
+        return watchlist.remove(self,task_id)
+
+    @tool
+    def list_watched_tasks(self) -> dict:
+        """查看本站点、本账号关注的任务编号。"""
+        return watchlist.listing(self)
+
+    @tool
+    def check_watched_tasks(self,offset:Annotated[int,Field(ge=0,le=30)]=0,advance:StrictBool=False) -> dict:
+        """每批最多三项。默认只看差异，明确要求记录本次检查时才用 advance=true。按 nextOffset 继续。"""
+        return watchlist.check(self,offset,advance)
+
+    @tool
+    def get_watch_history(self,task_id:ID) -> dict:
+        """查看已关注任务在本机记录的变化时间和类别，按时间倒序。"""
+        return watchlist.history(self,task_id)
+
+    @tool
+    def get_personal_briefing(self,offset:Annotated[int,Field(ge=0,le=30)]=0) -> dict:
+        """查询今日简报、规则建议、新增附件和本批关注任务周进度，按 watch.nextOffset 续查。不标读或推进基线。"""
+        return watchlist.briefing(self,offset)
 
     @tool
     def get_daily_briefing(self,task_ids:Annotated[list[ID],Field(min_length=1,max_length=3)]|None=None) -> dict:
