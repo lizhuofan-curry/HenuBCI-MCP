@@ -76,7 +76,8 @@ def validated_files(directory, ver):
                              "fileSha256": sha(files[2].read_bytes()), "transport": {"type": "stdio"}}]
     require(json.loads(server.read_text()) == expected, "Unexpected server metadata")
     data = json.loads(plugin.read_text())
-    require(data == lobe_manifest(ver, data["tools"]), "Unexpected LobeHub metadata")
+    require(data == lobe_manifest(ver, data["tools"], data["prompts"], data["resources"],
+                                  sha(files[0].read_bytes())), "Unexpected LobeHub metadata")
     return [*files, server, plugin]
 
 
@@ -100,6 +101,7 @@ def upload(directory, ver):
     check_tag(tag)
     # Preserve hand-built ZIP archives after verifying their runtime against the actual tag.
     if files[0].name in current and current[files[0].name] != "sha256:" + sha(files[0].read_bytes()):
+        require(version(ver) < (0, 8, 0), "Release ZIP conflicts with pinned uvx source")
         supplied = directory / "existing.zip"
         subprocess.run(["gh", "release", "download", tag, "-R", REPO, "--pattern", files[0].name,
                         "--output", str(supplied)], check=True)

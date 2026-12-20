@@ -82,7 +82,19 @@ def save_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def lobe_manifest(ver, tools):
+PROMPT_ARGS = {"daily_work_plan": [], "weekly_report": [], "task_review": [],
+               "deadline_analysis": ["days"], "meeting_plan": ["minutes"]}
+GUIDES = ("briefing", "tasks", "workflow", "permissions")
+
+
+def demo_args(ver, digest):
+    require(isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest), "Missing ZIP hash")
+    source = asset_url(ver, stem(ver) + ".zip")
+    return ["--isolated", "--python", "3.12", "--from",
+            f"henubci-mcp@{source}#sha256={digest}", "henubci-mcp", "--demo"]
+
+
+def lobe_manifest(ver, tools, prompts=(), resources=(), digest=None):
     base = "/absolute/path/" + stem(ver)
     homepage = f"{URL}/releases/tag/v{ver}"
     options = []
@@ -102,16 +114,42 @@ def lobe_manifest(ver, tools):
                            "args": [base + "/server.py"] + (["--demo"] if demo else [])},
             "installationDetails": {"setupSteps": steps},
         })
+    if version(ver) >= (0, 8, 0):
+        require(len(prompts) == len(PROMPT_ARGS) and {p["name"] for p in prompts} == PROMPT_ARGS.keys(),
+                "Missing or duplicate prompt")
+        for prompt in prompts:
+            expected_args = [{"name": arg, "required": False} for arg in PROMPT_ARGS[prompt["name"]]]
+            require(set(prompt) == {"name", "description", "arguments"}
+                    and isinstance(prompt["description"], str) and 0 < len(prompt["description"]) <= 256
+                    and prompt["arguments"] == expected_args, "Unexpected prompt schema")
+        expected = [{"uri": "henubci://guide/" + key, "name": key + "_guide", "mimeType": "text/markdown"}
+                    for key in GUIDES]
+        require(sorted(resources, key=lambda r: r["uri"]) == sorted(expected, key=lambda r: r["uri"]),
+                "Unexpected public guides")
+        options[0]["isRecommended"] = False
+        options.insert(0, {
+            "installationMethod": "python", "isRecommended": True,
+            "description": "一键模拟体验（需 uvx，首次联网安装，仅模拟数据）",
+            "connection": {"type": "stdio", "command": "uvx", "args": demo_args(ver, digest)},
+            "installationDetails": {"setupSteps": [
+                "先安装 uv 并确保客户端可以运行 uvx。启动时自动安装该版本，不需要账号。",
+                "此入口仅提供模拟数据。查询本人数据请使用独立目录中的手动安装选项。",
+            ]},
+        })
+    else:
+        require(not prompts and not resources, "Unexpected legacy capabilities")
     names = [t["name"] for t in tools]
     require(1 <= len(names) <= 500 and len(set(names)) == len(names)
             and {"diagnose_connection", "get_daily_briefing"} <= set(names)
             and all(re.fullmatch(r"[a-z][a-z0-9_]*", n) and not n.startswith("prepare_")
                     for n in names), "Invalid default tool set")
+    summary = ("自动安装仅供模拟体验。另有本人查询和任务预览。" if prompts else
+               "另有模拟模式及显式开启的任务预览。")
     return {
         "identifier": PLUGIN, "name": "HenuBCI MCP", "version": ver,
         "author": "lizhuofan-curry", "authorUrl": "https://github.com/lizhuofan-curry",
         "homepage": homepage, "tags": ["henubci", "schedules", "tasks", "reports"],
         "description": "本机查询课表、任务、待验收成果、消息、附件和七日截止日期。支持 macOS / Linux，需 uv。"
-                       f"默认 {len(tools)} 项基础工具，需本人在同目录控制中心登录。另有模拟模式及显式开启的任务预览。",
-        "deploymentOptions": options, "tools": tools, "resources": [], "prompts": [],
+                       f"默认 {len(tools)} 项基础工具，本人查询需在同目录控制中心登录。{summary}",
+        "deploymentOptions": options, "tools": tools, "resources": list(resources), "prompts": list(prompts),
     }

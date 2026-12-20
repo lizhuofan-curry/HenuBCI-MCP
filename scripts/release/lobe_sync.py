@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-from common import PLUGIN, REPO, URL, asset_url, get, lobe_manifest, require, save_json, sha, stable, version
+from common import PLUGIN, REPO, URL, asset_url, get, lobe_manifest, require, save_json, sha, stable, stem, version
 
 ROOT = Path(__file__).resolve().parent
 LHM = ROOT / "node_modules/.bin/lhm"
@@ -49,7 +49,14 @@ def payload(release):
     value = json.loads(data)
     # Bind the publisher account, package URL, mode and arguments to locally trusted rules.
     # Only the declarative tool schemas may vary with the release.
-    expected = lobe_manifest(ver, value["tools"])
+    digest = None
+    if version(ver) >= (0, 8, 0):
+        name = stem(ver) + ".zip"
+        source, = [a for a in release["assets"] if a["name"] == name]
+        require(source["state"] == "uploaded" and source["browser_download_url"] == asset_url(ver, name)
+                and source["digest"].startswith("sha256:"), "Unexpected automatic installation source")
+        digest = source["digest"][7:]
+    expected = lobe_manifest(ver, value["tools"], value["prompts"], value["resources"], digest)
     require(expected == value, "Unexpected LobeHub settings")
     return expected
 
@@ -64,7 +71,16 @@ def verify(ver, manifest):
         require(public["tools"] == manifest["tools"], "Public tool mismatch")
         require([d["connection"] for d in public["deploymentOptions"]] ==
                 [d["connection"] for d in manifest["deploymentOptions"]], "Installation mismatch")
-    return {"version": ver, "tools": public["toolsCount"], "validated": public["isValidated"]}
+        if version(ver) >= (0, 8, 0):
+            for field, key in (("prompts", "name"), ("resources", "uri")):
+                require(public[field + "Count"] == len(manifest[field])
+                        and {x[key] for x in public[field]} == {x[key] for x in manifest[field]},
+                        "Public " + field + " mismatch")
+            require(any(x["installationMethod"] == "python" and x["connection"]["command"] == "uvx"
+                        for x in public["deploymentOptions"]), "Missing uvx installation")
+            require(public["isValidated"], "LobeHub validation pending")
+    return {"version": ver, "tools": public["toolsCount"], "validated": public["isValidated"],
+            "prompts": public.get("promptsCount", 0), "resources": public.get("resourcesCount", 0)}
 
 
 def sync(dry=False, force_check=False):

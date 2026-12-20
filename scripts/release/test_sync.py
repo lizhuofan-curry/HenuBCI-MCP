@@ -6,7 +6,7 @@ from unittest import TestCase, mock
 import zipfile
 
 import build
-from common import NAME, PLUGIN, URL, asset_url, lobe_manifest, match_record, sha, stable, stem, version
+from common import GUIDES, PROMPT_ARGS, NAME, PLUGIN, URL, asset_url, lobe_manifest, match_record, sha, stable, stem, version
 import lobe_sync
 import publish
 
@@ -17,11 +17,19 @@ def release(ver="0.8.0", **kw):
 
 def fixture():
     tools = [{"name": n} for n in ("get_daily_briefing", "diagnose_connection")]
-    manifest = lobe_manifest("0.8.0", tools)
+    prompts = [{"name": name, "description": name,
+                "arguments": [{"name": arg, "required": False} for arg in args]}
+               for name, args in PROMPT_ARGS.items()]
+    resources = [{"name": k + "_guide", "uri": "henubci://guide/" + k, "mimeType": "text/markdown"}
+                 for k in GUIDES]
+    manifest = lobe_manifest("0.8.0", tools, prompts, resources, "b" * 64)
     data = json.dumps(manifest).encode()
     item = {"name": "lhm.plugin.json", "digest": "sha256:" + sha(data), "state": "uploaded",
             "browser_download_url": asset_url("0.8.0", "lhm.plugin.json")}
-    return release(assets=[item]), data
+    name = stem("0.8.0") + ".zip"
+    source = dict(name=name, digest="sha256:" + "b" * 64, state="uploaded",
+                  browser_download_url=asset_url("0.8.0", name))
+    return release(assets=[item, source]), data
 
 
 class Rules(TestCase):
@@ -84,6 +92,34 @@ class Rules(TestCase):
                 with self.assertRaises(ValueError):
                     lobe_sync.payload(rel)
 
+    def test_archive_and_capabilities_must_match(self):
+        rel, data = fixture()
+        for change in ("url", "digest", "prompt", "resource", "connection"):
+            rel, data = fixture()
+            value = json.loads(data)
+            if change == "url":
+                rel["assets"][1]["browser_download_url"] = "https://example.org/other.zip"
+            elif change == "digest":
+                rel["assets"][1]["digest"] = "sha256:" + "c" * 64
+            elif change == "prompt":
+                value["prompts"][0]["arguments"].append({"name": "secret"})
+            elif change == "resource":
+                value["resources"][0]["uri"] = "file:///tmp/private"
+            else:
+                value["deploymentOptions"][0]["connection"]["args"][-1] = "--tasks"
+            changed = json.dumps(value).encode()
+            rel["assets"][0]["digest"] = "sha256:" + sha(changed)
+            with mock.patch.object(lobe_sync, "get", return_value=changed), self.assertRaises(ValueError):
+                lobe_sync.payload(rel)
+
+    def test_legacy_has_no_uvx_or_guides(self):
+        tools = json.loads(fixture()[1])["tools"]
+        legacy = lobe_manifest("0.7.1", tools)
+        self.assertEqual(len(legacy["deploymentOptions"]), 2)
+        self.assertFalse(legacy["prompts"] or legacy["resources"])
+        with self.assertRaises(ValueError):
+            lobe_manifest("0.8.0", tools)
+
     def test_unclaimed_or_disabled(self):
         for claimed, status in [(False, "published"), (True, "unpublished")]:
             entry = dict(identifier=PLUGIN, repositoryUrl=URL, isClaimed=claimed, status=status)
@@ -95,7 +131,7 @@ class Rules(TestCase):
         rel, data = fixture()
         manifest = json.loads(data)
         public = manifest | dict(isClaimed=True, isValidated=True, connectionType="local",
-                                 versions=[dict(version="0.8.0",isLatest=True)],toolsCount=2)
+                                 versions=[dict(version="0.8.0",isLatest=True)], toolsCount=2, promptsCount=5, resourcesCount=4)
         def fake_get(url):
             if url == lobe_sync.GITHUB:
                 return json.dumps(rel).encode()

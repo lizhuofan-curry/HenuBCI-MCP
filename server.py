@@ -141,6 +141,8 @@ def make_server(demo=False, tasks=False):
     if tasks:
         from henubci_mcp.tasks.interactive import register_interactive
         register_interactive(mcp, call_local)
+    from henubci_mcp.guides import register_guides
+    register_guides(mcp)
     return mcp
 
 
