@@ -4,6 +4,8 @@ from contextlib import ExitStack
 from datetime import timedelta
 from pathlib import Path
 import json
+import shlex
+from henubci_mcp.tasks.operations import TASK_TOOLS
 import os
 import sqlite3
 import subprocess
@@ -15,9 +17,9 @@ import httpx
 from connect import prepare_terminal, session
 from server import call_local
 from service import VERSION, TOOLS, Problem, diagnostics, dispatch, today
-from tool_metrics import DB
-from workflows import baseline_folder
-from updates import latest, stage, version, REPO
+from henubci_mcp.runtime.tool_metrics import DB
+from henubci_mcp.tasks.workflows import baseline_folder
+from henubci_mcp.runtime.updates import latest, stage, version, REPO
 
 
 def tag(icon, label):
@@ -75,13 +77,14 @@ def updates():
 
 
 class Center:
-    def __init__(self, demo=False):
+    def __init__(self, demo=False, tasks=False):
+        self.tasks = tasks and not demo
         self.demo = demo
         self.stack = ExitStack()
         self.owned = None
         self.mock = None
         if demo:
-            from demo import fixture
+            from examples.demo import fixture
 
             self.mock = fixture()
             self.mock.watch_task(7, True)
@@ -105,7 +108,7 @@ class Center:
         print("\n  HenuBCI MCP  ·  控制中心   v" + VERSION + ("  【模拟数据】" if self.demo else ""))
         print("─" * 58)
         status = self.call("get_connection_status")
-        d = diagnostics(status)
+        d = diagnostics(status, proposals=self.tasks)
         state = status["state"]
         label = {
             "connected": "已连接",
@@ -120,8 +123,10 @@ class Center:
             if state in ("connected", "expired", "forbidden")
             else ("连接失败" if state == "offline" else "未确认")
         )
-        print(f"  登录状态  {label}    网站  {site}    工具  {len(TOOLS)} 项")
+        print(f"  登录状态  {label}    网站  {site}    基础工具  {len(TOOLS)} 项")
         print("  登录程序 ", status.get("version") or "—", "   OCR ", d["ocrEngine"] or "未启用")
+        if self.tasks:
+            print("  任务预览模式 · 另有", len(TASK_TOOLS), "项任务工具，须本人在网站确认。")
         if status["connected"]:
             info = self.call("get_cache_status")
             print(
@@ -155,7 +160,7 @@ class Center:
             self.owned = None
             print("已关闭本机连接。")
         if command != "7":
-            self.owned = self.stack.enter_context(session())
+            self.owned = self.stack.enter_context(session(tasks=True) if self.tasks else session())
 
     def cache(self):
         print(json.dumps(self.call("get_cache_status"), ensure_ascii=False, indent=2))
@@ -197,8 +202,22 @@ class Center:
             if not rows:
                 print("暂无记录。")
             for tool, n, success, ms in rows:
-                if tool in TOOLS:
+                if tool in TOOLS or tool in TASK_TOOLS:
                     print(f"{tool:28} {n:5} {success:6.1f}% {ms:9.1f}")
+        elif choice == "t" and not self.demo:
+            from henubci import main, COMMANDS
+            print("任务命令  permissions · actions · create · assign · upload · submit · review · complete · preview · result")
+            print("示例  actions 7   |   submit 7 --body '实验已完成'   |   create --help")
+            if not self.tasks:
+                print("若登录服务未启用预览，请退出旧登录，用 control_center.py --tasks 启动并按 1 登录。")
+            args = shlex.split(input("输入命令，回车返回："))
+            if args and args[0] in COMMANDS:
+                try:
+                    main(args)
+                except SystemExit:
+                    pass
+            elif args:
+                print("请输入上方命令。")
         elif choice == "w":
             print(tag("📑", "个人周报草稿"), "【模拟数据】" if self.demo else "【本人】")
             args = {"task_ids": [7]} if self.demo else {}
@@ -213,7 +232,7 @@ class Center:
             if data["remaining"]:
                 print("还有未读数据，请使用个人周报工具核对 remaining。")
         elif choice == "b":
-            from watchlist import report_rows, names
+            from henubci_mcp.tasks.watchlist import report_rows, names
 
             data = self.call("get_personal_briefing")
             print()
@@ -292,7 +311,7 @@ class Center:
 
 def main():
     prepare_terminal()
-    center = Center("--demo" in sys.argv)
+    center = Center("--demo" in sys.argv, "--tasks" in sys.argv)
     initial = "1" if "--login" in sys.argv else "2"
     try:
         while True:
@@ -311,6 +330,8 @@ def main():
                             for col, entry in enumerate(entries, 1)
                         ))
                     print("  b", tag("📅", "今日简报"), "            w", tag("📑", "个人周报草稿"))
+                    if not center.demo:
+                        print("  t", tag("📝", "任务操作与确认回执"))
                     print("  0", tag("🚪", "关闭控制中心（同时退出本窗口的登录）"))
                     choice = input("请选择：").strip()
                 if choice == "0":
