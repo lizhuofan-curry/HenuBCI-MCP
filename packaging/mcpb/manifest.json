@@ -1,0 +1,49 @@
+{
+  "manifest_version": "0.4",
+  "name": "henubci-mcp",
+  "version": "0.7.1",
+  "display_name": "HenuBCI MCP",
+  "description": "Local HenuBCI schedules, task tracking and reports. Requires uv and a local control center.",
+  "long_description": "macOS / Linux. Keep the bundle in a private, writable directory. In the installed bundle folder run uv run --locked --python 3.12 control_center.py and sign in locally. Never enter credentials into an AI chat. For the offline demo or task previews see the stable release guide.",
+  "author": {
+    "name": "lizhuofan-curry",
+    "url": "https://github.com/lizhuofan-curry"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lizhuofan-curry/HenuBCI-MCP"
+  },
+  "homepage": "https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.7.1",
+  "server": {
+    "type": "uv",
+    "entry_point": "server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${__dirname}",
+        "--locked",
+        "--python",
+        "3.12",
+        "server.py"
+      ]
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "linux"
+    ],
+    "runtimes": {
+      "python": ">=3.11"
+    }
+  },
+  "keywords": [
+    "henubci",
+    "schedules",
+    "tasks",
+    "reports"
+  ],
+  "tools_generated": true
+}
