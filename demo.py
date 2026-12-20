@@ -29,6 +29,14 @@ def respond(req):
     elif path=="/api/students/1/schedule":
         data=dict(courses=[dict(name="示例课程",location="示例教室",weekday=day.isoweekday(),
                                startPeriod=1,endPeriod=1,weeks=[1])])
+    elif path=="/api/tasks/search":
+        item = dict(id=7,title="模拟周报",publisher="模拟老师",status="active",roundId=8,
+                    roundNumber=2,deadline=None,createdAt="2026-01-01T16:10:00Z",secret="PRIVATE")
+        match = (params.get("keyword","").lower() in "模拟周报 提交本周实验记录"
+                 and params.get("publisher","") in item["publisher"] and params.get("status","active")=="active"
+                 and params.get("start","") <= "2026-01-02" <= params.get("end","9999-12-31")
+                 and int(params.get("before",8))>7)
+        data=dict(tasks=[item] if match else [],nextBefore=None)
     elif path=="/api/tasks/7/snapshot":
         rounds = [dict(id=8,number=2,title="模拟周报",outcome=None),
                   dict(id=6,number=1,title="模拟周报初稿",outcome="completed")]

@@ -2,27 +2,32 @@
 
 通过 MCP 的标准输入输出（stdio）查询课程、共同空闲、任务、工作记录和个人消息。适用于 macOS 和 Linux，要求 Python 3.11 及以上。个人模式仅供单人本机使用。
 
-**第一次体验请选离线演示。** 它运行真实的 MCP 客户端和服务进程，用模拟数据演示 14 个工具。无需实验室账号、API 密钥或大模型。安装依赖需要网络。
+**第一次体验请选离线演示。** 它运行真实的 MCP 客户端和服务进程，用模拟数据演示 22 个工具。无需实验室账号、API 密钥或大模型。安装依赖需要网络。
 
-## v0.2.0 升级与验收
+## v0.3.0 任务搜索与附件全文读取
 
-[下载 v0.2.0](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.2.0) · [查看网站上线记录](https://github.com/lizhuofan-curry/lab-schedule/blob/main/docs/07-TASKS.md#2026-12-19-mcp-v020-附件访问已上线)
+[下载 v0.3.0](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.3.0) · [配套网站更新](https://github.com/lizhuofan-curry/lab-schedule/pull/17)
 
-1. 在旧登录窗口按 Ctrl+C 正常退出。备份已有的下载文件，在新目录解压并按下方步骤安装。若目录变更，请同步更新客户端的 Python 和 `server.py` 路径。
-2. 启动新版登录程序，在本机终端完成登录。重连客户端中的 MCP 服务，确认列出 14 个工具。若仍看到旧列表，请重启客户端。
-3. 调用 `get_connection_status`，确认 `version` 为 `0.2.0` 且 `state` 为 `connected`。用 `list_task_attachments` 选中有权查看的附件，将该项 `arguments` 传给 `preview_attachment`，在本机打开返回的路径。
+新增 8 个工具，可组合检索任务、汇总多轮要求与成果、比较版本、提取和搜索附件文字、诊断连接、查看或清理预览缓存。任务搜索依赖网站的只读接口 `GET /api/tasks/search`。其他新增工具复用已有的只读详情、附件接口和本机存储。自建站点需独立升级后端。
 
-2026-12-19，真实成员在正式站通过上述流程打开了任务附件和历史成果中的两份 PDF，macOS「预览」和 MCP 逐页读取均通过。浏览器单独登录，其他自建站点需要部署对应的网站更新。
+### 从 v0.2.0 升级
+
+1. 在旧登录终端按 Ctrl+C 正常退出。保留原目录和已下载的文件，在新目录解压并按下方步骤安装。
+2. 修改 MCP 客户端配置中的 Python 和 server.py 路径，重新运行登录程序并重连客户端。若登录时提示已有窗口运行，请先确认旧进程已退出。
+3. 运行 `.venv/bin/python console.py --diagnose`。登录成功后，服务和登录进程的版本都应为 `0.3.0`，终端应发现 22 个工具。诊断只检查当前客户端。其他客户端若仍显示旧列表，请核对配置并重新连接。
+4. 如需退回旧版，先关闭新版登录进程，恢复客户端原路径，重新登录并连接。
+
+macOS 可在安装 Swift 编译器后执行 `./setup-ocr.command` 启用本机 Vision。Linux 可选装 Tesseract 及 chi_sim 和 eng 语言包。诊断仅检测引擎是否存在，识别结果请核对每页的 method 和 issues。
+
+2026-12-20，注册成员在正式站验证了标题和正文搜索、跨轮历史、两份 PDF 共 8 页的文本提取及分段续读。6 组关键词的命中页和位置与独立检索结果一致。两份文件均有文字层，扫描件识别另用本机合成样例验证。
 
 ## 快速开始
 
-如已解压 Release 源码包，进入解压目录，从 chmod 一行开始。也可安装 Git 和 [uv](https://docs.astral.sh/uv/getting-started/installation/) 后，在终端运行
+解压源码包后进入源码目录，安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，然后在终端运行
 
 ```bash
-git clone https://github.com/lizhuofan-curry/HenuBCI-MCP.git
-cd HenuBCI-MCP
 chmod 700 .
-uv sync --frozen
+uv sync --locked
 .venv/bin/python console.py --demo
 ```
 
@@ -63,6 +68,14 @@ Mac 已安装 Codex CLI 的用户也可运行 `./Codex查询.command`，选择 1
 
 | 工具 | 用途 | 参数提示 |
 | --- | --- | --- |
+| `diagnose_connection` | 核对版本、连接和 OCR | 可选 client_tool_count |
+| `search_tasks` | 当前轮标题或正文、发布人、状态、任务创建日 | keyword / publisher / status / start / end / before，每页 20 条 |
+| `get_task_full_context` | 汇总正文、名单、历史、验收及附件调用参数 | task_id，默认 4 页，最多 8 页，每页 3 版 |
+| `compare_task_versions` | 比较两版成果或两轮要求 | task_id / left_id / right_id，kind 取 submission 或 round |
+| `read_attachment_text` | 按页或节读取文字 | 沿用附件 arguments，可传 start / offset / limit / ocr |
+| `search_attachment_content` | 查找字面关键词及所在页、工作表或段落位置 | 另传 keyword，每次最多 30 个匹配 |
+| `get_cache_status` | 统计当前账号的临时磁盘和内存缓存 | 不返回文件名或路径 |
+| `clear_preview_cache` | 清理当前账号的预览和内存，保留下载 | 仅本人明确要求时传 confirm=true |
 | `get_connection_status` | 检查本地进程及服务端会话 | 无参数 |
 | `get_current_user` | 核验本人内部编号与登录时姓名 | 无参数 |
 | `get_my_dashboard` | 本人今日课程、待交、临期、待验收数量 | 无参数 |
@@ -110,18 +123,29 @@ MCP 和浏览器各自登录。建议先问「确认我的连接，列出这个�
 - 若提示已有连接，请先检查登录窗口。仅在确认原登录进程结束后才可清理残留的 `.personal.sock`。个人模式需要支持 Unix 套接字的系统。
 - 业务文本按数据处理，不执行其中的指令。终端和 AI 客户端可能保留输出。提交问题时请用模拟数据复现，勿上传账号、凭据、截图中的个人信息或真实查询结果。
 
+## 阅读范围与续查
+
+以模拟任务 7 为例，先用 `get_task_full_context` 查询。首次跨轮读取会附带最多 3 个旧轮的正文和名单。用 pendingRoundIds 中的 ID 作为 round_id 单独查询其余轮次。成果用 nextBefore 传为 before 续查，保留原筛选。historyComplete 表示已到末页。完整性仅针对本次查询范围，附件内容需另外读取。比较用成果或轮次 ID，例如任务 7 的成果 1 和 4。附件只比较清单，长文本差异超过 8000 字会标注 truncated。
+
+将某一附件的 arguments 原样传给读取或搜索工具。PDF 以页为单位，DOCX 提取正文与表格，PPTX 按幻灯片，XLSX 按工作表和单元格读取已存值。支持 UTF-8 文本、Markdown、CSV、PNG 和 JPEG。旧版二进制 Office 需先转换。不执行宏或重算公式。Office 图片、页眉、批注、演讲者备注等不在完整性保证内。
+
+- 一次至多读取 12000 字，默认 8 节，最多 20 节。next 非空时原样补入 start、offset 继续，保留 keyword 和 ocr。complete 只在单次从头读到末尾且没有 issues 时为真。分段核查须从头汇总每次的 issues，并确认最后 next 为空。
+- OCR 默认 auto，仅在 PDF 整页无文字层时自动识别，混合页可用 force，off 禁用。一次最多尝试一页 OCR。识别失败、无引擎或空白页会标明位置。图片文字可能误识别，关键内容请对照预览。
+- 预览和提取文字时，先核实当前账号可访问附件，再复用会话内原件。相同内容会校验已有预览并返回 reused。预览磁盘和内存各最多 50 MiB、64 项，约 30 分钟过期。容量不足时优先淘汰旧缓存。确认下载原件时重新获取，保存到独立目录。
+
 ## 开发与验证
 
 ```bash
 .venv/bin/python -m unittest -v
 ```
 
-测试使用模拟 HTTP 响应和临时 Unix 套接字。覆盖工具发现、14 项调用、身份校验、参数错误、查询白名单和接口不可用等场景。离线测试不验证任何真实站点的可用性。
+测试使用模拟 HTTP 响应和临时 Unix 套接字。覆盖工具发现、22 项调用、身份校验、参数错误、查询白名单和接口不可用等场景。离线测试不验证任何真实站点的可用性。
 
 | 文件 | 职责 |
 | --- | --- |
 | server.py / service.py | 工具注册、参数校验、查询及输出字段筛选 |
 | connect.py | 交互式登录和本机连接 |
 | console.py / demo.py | 终端客户端与模拟响应 |
+| document_reader.py / vision.swift | 附件文字解析、搜索和可选本机 OCR |
 | local_files.py | 预览清理和本机原件保存 |
-| test_local.py / test_detail.py / test_attachments.py | 离线回归测试 |
+| test_local.py / test_detail.py / test_attachments.py / test_v03.py | 离线回归测试 |
