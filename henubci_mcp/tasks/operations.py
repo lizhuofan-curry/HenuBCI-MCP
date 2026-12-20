@@ -1,8 +1,10 @@
 """Opt-in proposal tools. The only endpoint this module calls cannot confirm."""
 
 from datetime import datetime
+from .business import Work, Course, Messages, Steps, GroupChange, Replacement
 from typing import Annotated, Literal
 from uuid import uuid4
+
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, validate_call
 
@@ -68,7 +70,7 @@ def operation(q, method, key, **args):
     if data["state"] == "pending":
         data["confirmationUrl"] = str(q.client.base_url.join("/mcp/confirm/" + key))
         data["notice"] = (
-            "未执行。请本人在独立浏览器登录同一账号，核对编号、内容和影响后决定。不要向 AI 发送凭据。"
+            "未执行。本人可在已配对的客户端、独立终端或浏览器核对后决定。不要向 AI 发送凭据。"
         )
     return data
 
@@ -88,9 +90,140 @@ def targets(member_ids, group_ids, assignments):
 
 class Actions:
     @task_tool
+    def list_project_groups(self) -> dict:
+        """列出项目小组、内部成员编号和本人管理权限。省略学号。"""
+        return {
+            "groups": [
+                {
+                    "id": g["id"],
+                    "name": g["name"],
+                    "canManage": g["canManage"],
+                    "members": [
+                        {k: m[k] for k in ("studentId", "name", "role")}
+                        for m in g["members"]
+                    ],
+                }
+                for g in self._read("groups")
+            ]
+        }
+
+    @task_tool
+    def list_unbound_attachments(
+        self, offset: Annotated[int, Field(strict=True, ge=0, le=999999999)] = 0
+    ) -> dict:
+        """列出本人未关联文件，每页最多 50 项，hasMore 为真时 offset 加 50。删除后从头刷新。"""
+        return self._read("task-files", offset=offset)
+
+    @task_tool
+    def prepare_group_change(
+        self, change: GroupChange, request_id: Key | None = None
+    ) -> dict:
+        """小组管理预览。创建传 name，其余传 group_id。改名加 name，增删成员、转让组长加 student_id。"""
+        return prepare(self, request_id, action="group", change=change.wire())
+
+    @task_tool
+    def prepare_schedule_import(
+        self,
+        courses: Annotated[list[Course], Field(min_length=1, max_length=200)],
+        request_id: Key | None = None,
+    ) -> dict:
+        """完整覆盖本人当前学期课表，确认才创建版本，未列课程将移除。只传结构化课程，不收密码。"""
+        return prepare(
+            self,
+            request_id,
+            action="scheduleImport",
+            courses=[c.wire() for c in courses],
+        )
+
+    @task_tool
+    def prepare_replace_task(
+        self, task_id: ID, task: Replacement, request_id: Key | None = None
+    ) -> dict:
+        """发布者综合编辑任务，完整替换要求、类型、附件、交付方式、名单及分工。核对可能开启的新轮次。"""
+        return prepare(
+            self, request_id, action="replaceTask", taskId=task_id, task=task.wire()
+        )
+
+    @task_tool
+    def prepare_create_work(self, record: Work, request_id: Key | None = None) -> dict:
+        """预览新增本人工作记录。按网站规则对其他成员可见。"""
+        return prepare(
+            self, request_id, action="workCreate", record=record.model_dump()
+        )
+
+    @task_tool
+    def prepare_update_work(
+        self, record_id: ID, record: Work, request_id: Key | None = None
+    ) -> dict:
+        """完整替换本人工作记录，核对原内容、状态和修订号。"""
+        return prepare(
+            self,
+            request_id,
+            action="workUpdate",
+            recordId=record_id,
+            record=record.model_dump(),
+        )
+
+    @task_tool
+    def prepare_delete_work(self, record_id: ID, request_id: Key | None = None) -> dict:
+        """预览删除本人的指定工作记录。"""
+        return prepare(self, request_id, action="workDelete", recordId=record_id)
+
+    @task_tool
+    def prepare_create_course(
+        self, course: Course, request_id: Key | None = None
+    ) -> dict:
+        """预览新增本人课程，传实际教学周数组，周一为 1。"""
+        return prepare(self, request_id, action="courseCreate", course=course.wire())
+
+    @task_tool
+    def prepare_update_course(
+        self, course_id: ID, course: Course, request_id: Key | None = None
+    ) -> dict:
+        """完整替换本人课程。先查 get_week_schedule，保留未修改字段。"""
+        return prepare(
+            self,
+            request_id,
+            action="courseUpdate",
+            courseId=course_id,
+            course=course.wire(),
+        )
+
+    @task_tool
+    def prepare_delete_course(
+        self, course_id: ID, request_id: Key | None = None
+    ) -> dict:
+        """预览删除本人的单门课程。"""
+        return prepare(self, request_id, action="courseDelete", courseId=course_id)
+
+    @task_tool
+    def prepare_read_notifications(
+        self, ids: Messages, request_id: Key | None = None
+    ) -> dict:
+        """预览将本人已加载的指定消息标记已读，一次最多 50 项。"""
+        return prepare(self, request_id, action="notificationsRead", ids=ids)
+
+    @task_tool
+    def prepare_delete_notifications(
+        self, ids: Messages, request_id: Key | None = None
+    ) -> dict:
+        """预览删除本人已加载的指定已读消息。混入未读或非本人消息整组拒绝。"""
+        return prepare(self, request_id, action="notificationsDelete", ids=ids)
+
+    @task_tool
+    def prepare_workflow(self, steps: Steps, request_id: Key | None = None) -> dict:
+        """组合 2 到 8 个独立操作，整组预览、本人一次核对。分工替换完整名单，同一任务仅一次。"""
+        return prepare(
+            self, request_id, action="workflow", steps=[s.wire() for s in steps]
+        )
+
+    @task_tool
     def get_my_permissions(self) -> dict:
         """查询本人可用的任务操作及确认要求。不能代替逐任务检查。"""
-        return send(self, "permissions")
+        return {
+            **send(self, "permissions"),
+            "approvalOrigin": str(self.client.base_url).rstrip("/"),
+        }
 
     @task_tool
     def get_task_actions(self, task_id: ID) -> dict:
@@ -106,6 +239,7 @@ class Actions:
         deadline: str | None = None,
         delivery: Literal["individual", "shared"] = "individual",
         kind: Literal["assigned", "announcement"] = "assigned",
+        capacity: Annotated[int, Field(strict=True, ge=1, le=1000)] | None = None,
         group_ids: Targets | None = None,
         assignments: list[Assignment] | None = None,
         file_ids: Files | None = None,
@@ -120,7 +254,7 @@ class Actions:
             deadline=deadline,
             delivery=delivery,
             kind=kind,
-            capacity=None,
+            capacity=capacity,
             fileIds=file_ids or [],
             **targets(member_ids, group_ids, assignments),
         )
@@ -206,9 +340,93 @@ class Actions:
         if actions.get("canReopen") is not True:
             raise Problem("仅发布者可重开已撤销或已完成的任务。")
         return prepare(
-            self, request_id, action="reopen", taskId=task_id,
-            deadline=deadline, claimsOpen=claims_open,
+            self,
+            request_id,
+            action="reopen",
+            taskId=task_id,
+            deadline=deadline,
+            claimsOpen=claims_open,
         )
+
+    @task_tool
+    def prepare_edit_task(
+        self,
+        task_id: ID,
+        title: Annotated[str, Field(min_length=1, max_length=120)] | None = None,
+        description: Text | None = None,
+        request_id: Key | None = None,
+    ) -> dict:
+        """发布者预览修改标题或要求。未提供的字段、原附件和分工保持不变。"""
+        changes = {
+            k: v
+            for k, v in (("title", title), ("description", description))
+            if v is not None
+        }
+        if not changes:
+            raise Problem("请至少指定标题或正文。")
+        return prepare(self, request_id, action="edit", taskId=task_id, **changes)
+
+    @task_tool
+    def prepare_change_deadline(
+        self, task_id: ID, deadline: str | None, request_id: Key | None = None
+    ) -> dict:
+        """预览修改截止时间。使用带时区的 ISO 时间，明确取消截止时传 null。"""
+        if deadline is not None and datetime.fromisoformat(deadline).tzinfo is None:
+            raise Problem("截止时间需带时区。")
+        return prepare(
+            self, request_id, action="deadline", taskId=task_id, deadline=deadline
+        )
+
+    @task_tool
+    def prepare_change_delivery(
+        self,
+        task_id: ID,
+        delivery: Literal["individual", "shared"],
+        request_id: Key | None = None,
+    ) -> dict:
+        """预览修改交付方式。已有成果时将开启新轮，须重新提交。"""
+        return prepare(
+            self, request_id, action="delivery", taskId=task_id, delivery=delivery
+        )
+
+    @task_tool
+    def prepare_set_capacity(
+        self,
+        task_id: ID,
+        capacity: Annotated[int, Field(strict=True, ge=1, le=1000)] | None,
+        request_id: Key | None = None,
+    ) -> dict:
+        """公告发布者调整人数上限。明确取消上限时传 null。"""
+        return prepare(
+            self, request_id, action="capacity", taskId=task_id, capacity=capacity
+        )
+
+    @task_tool
+    def prepare_cancel_task(self, task_id: ID, request_id: Key | None = None) -> dict:
+        """仅在本人明确要求时预览撤销整个任务。停止提交，保留历史。"""
+        return prepare(self, request_id, action="cancel", taskId=task_id)
+
+    @task_tool
+    def prepare_claim_task(self, task_id: ID, request_id: Key | None = None) -> dict:
+        """预览由当前登录成员本人领取公告。"""
+        return prepare(self, request_id, action="claim", taskId=task_id)
+
+    @task_tool
+    def prepare_close_claims(self, task_id: ID, request_id: Key | None = None) -> dict:
+        """预览停止公告领取。若已全部验收通过会自动完成。"""
+        return prepare(self, request_id, action="close", taskId=task_id)
+
+    @task_tool
+    def list_pending_operations(self) -> dict:
+        """仅列出本次登录的有效待确认操作，不返回确认凭据。"""
+        return send(self, "history", pending=True, offset=0)
+
+    @task_tool
+    def get_operation_history(
+        self, offset: Annotated[int, Field(strict=True, ge=0, le=100000)] = 0
+    ) -> dict:
+        """本次登录的操作和回执，每页最多 20 项，按 nextOffset 翻页。"""
+        return send(self, "history", pending=False, offset=offset)
 
     @task_tool
     def prepare_attachment_upload(self) -> dict:

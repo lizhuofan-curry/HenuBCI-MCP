@@ -14,10 +14,12 @@ REPO = "lizhuofan-curry/HenuBCI-MCP"
 
 
 def version(value):
-    match = re.fullmatch(r"v?([0-9]{1,5})\.([0-9]{1,5})\.([0-9]{1,5})(\.dev\d+)?", value)
+    match = re.fullmatch(r"v?([0-9]{1,5})\.([0-9]{1,5})\.([0-9]{1,5})(?:(?:\.dev([0-9]{1,5}))|(?:-rc\.([1-9][0-9]{0,4})))?", value)
     if not match:
         raise Problem("版本格式无法验证。")
-    return (*map(int, match.groups()[:3]), not bool(match[4]))
+    # Only a plain x.y.z may be selected by the stable updater.
+    return (*map(int, match.groups()[:3]), match[4] is None and match[5] is None,
+            match[5] is not None, int(match[4] or match[5] or 0))
 
 
 def latest(client):

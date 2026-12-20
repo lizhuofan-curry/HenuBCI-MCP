@@ -28,13 +28,35 @@ def trusted_origin(value):
     return value
 
 
+def explain_failure(exc):
+    if isinstance(exc,httpx.TimeoutException):
+        return "站点响应超时。请先查操作回执，再检查网络。"
+    if isinstance(exc,httpx.ConnectError):
+        return "无法连接站点，请检查域名、网络及 HTTPS 证书。"
+    if isinstance(exc,httpx.HTTPStatusError):
+        return f"网站返回 HTTP {exc.response.status_code}，请核对服务和会话状态。"
+    if isinstance(exc,httpx.HTTPError):
+        return "网络请求中断，请检查站点和网络。"
+    return "数据格式校验失败，请运行 doctor 并核对站点和客户端版本。"
+
+
 def login(client, username, password):
+    try:
+        return _login(client,username,password)
+    except (httpx.HTTPError,ValueError,KeyError,TypeError) as exc:
+        raise Problem(explain_failure(exc)) from exc
+
+
+def _login(client, username, password):
     r = client.post(
         "/api/auth/sign-in/username",
         json={"username": username, "password": password, "rememberMe": False},
     )
     if r.status_code == 429:
         raise Problem("登录尝试过于频繁，请稍后重试。")
+    if r.status_code in (400,401,403):
+        raise Problem("身份验证未通过，请在本机核对账号、密码和成员状态。")
+    r.raise_for_status()
     if r.status_code != 200 or not client.cookies:
         raise Problem("登录失败，请检查账号、密码或服务状态。")
     data = client.get("/api/students").raise_for_status().json()["data"]
@@ -166,7 +188,7 @@ def session(*, tasks=False):
         print("仅限本人。即将连接 " + origin + "。查询结果会提供给连接本机的 AI 客户端。")
         print("仅在信任本机同一系统账户下的程序、且数据允许提供给所选模型时继续。")
         if tasks:
-            print("本次允许 AI 和终端向网站发送任务草稿，网站不会自动执行。仅本人通过独立浏览器确认后执行。")
+            print("本次允许 AI 和终端向网站发送任务、工作记录、消息、课程及组合操作草稿，网站不会自动执行。须本人在独立终端、已配对的可信客户端或浏览器中确认。")
         if input("输入 YES 同意登录，其他输入取消：").strip() != "YES":
             raise Problem("已取消登录。")
         username = input("本人学号：").strip()

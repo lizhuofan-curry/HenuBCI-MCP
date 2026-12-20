@@ -25,7 +25,7 @@ Clock = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 TaskBatch = Annotated[list[ID], Field(min_length=1,max_length=3)]
 Section = Literal["todo", "due", "review"]
 TOOLS = {}
-VERSION = "0.7.1"
+VERSION = "0.9.0-rc.1"
 TextQuery = Annotated[str,Field(min_length=1,max_length=100)]
 DocLimit = Annotated[int,Field(ge=1,le=20)]
 DocOffset = Annotated[int,Field(ge=0,le=10485760)]
@@ -678,7 +678,8 @@ class Queries:
 
 
 def diagnostics(status, count=None, proposals=False):
-    total = len(TOOLS) + (len(TASK_TOOLS) if proposals else 0)
+    from henubci_mcp.tasks.interactive import INTERACTIVE
+    total = len(TOOLS) + (len(TASK_TOOLS)+len(INTERACTIVE) if proposals else 0)
     tips = []
     if status.get("version") and status["version"] != VERSION:
         tips.append("登录进程版本与 MCP 不一致，请先正常退出再重启登录程序。")

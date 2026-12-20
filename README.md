@@ -1,19 +1,21 @@
 <div align="center">
 
-# HenuBCI MCP · v0.7.1
+# HenuBCI MCP · v0.9.0-rc.1 预发布版
 
-**在 AI 客户端或终端准备任务操作，由本人在网站逐项确认。**
+**在 AI 客户端或终端准备任务、分组、附件、工作记录、课表及消息操作，由本人在可信客户端、独立终端或网站逐项确认。**
 
 [![Offline tests](https://github.com/lizhuofan-curry/HenuBCI-MCP/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lizhuofan-curry/HenuBCI-MCP/actions/workflows/tests.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/lizhuofan-curry/HenuBCI-MCP?label=Release&color=156f61)](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-356dba)
 ![stdio](https://img.shields.io/badge/MCP-stdio-454b59)
 
-[📦 下载 v0.7.1 源码包](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.7.1/HenuBCI-MCP-v0.7.1.zip) · [SHA-256 校验文件](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.7.1/HenuBCI-MCP-v0.7.1.zip.sha256) · [发布说明](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.7.1)
+[📦 稳定版 v0.7.1](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.7.1) · [🧪 v0.9.0-rc.1 预发布](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.9.0-rc.1) · [安装与回退](docs/USAGE.md#upgrade)
 
 </div>
 
-**macOS / Linux · Python 3.11+ · 本机 stdio**　默认 43 项基础工具，任务模式共 54 项。
+**macOS / Linux · Python 3.11+ · 本机 stdio**　默认 43 项基础工具，任务模式共 83 项。
+
+[个人业务、组合操作与终端示例](docs/BUSINESS.md) · [网站能力对照](docs/CAPABILITIES.md) · [远程身份核验与限制](docs/REMOTE-AUTH.md)
 
 ## 🤖 在 AI 客户端里使用
 
@@ -25,17 +27,25 @@
 | 验收与完成 | 列出我能验收的最新成果，检查通过后是否会自动完成。 |
 | 重新开启 | 先核对我能否重开任务，预览新一轮执行名单、分工和截止时间，告诉我会通知几人。 |
 | 跟进变化 | 搜索我指定的任务附件，标出来源和页码，再汇总本周提交与验收情况。 |
+| 维护个人数据 | 用本周进度起草工作记录，列出会改动的内容，等我核对。 |
+| 合并预览 | 把两个不同任务的截止时间调整放进同一份预览，列出原时间和新时间。 |
+| 小组管理 | 查看我能管理的小组，预览成员调整，告诉我会影响哪些进行中的任务。 |
+| 综合编辑 | 先读当前要求、名单、附件和分工，整理一份完整替换预览，提示是否会开新轮。 |
+| 课表与附件 | 列出我未关联的附件，先不要删除。导入课表时先说明现有课程会有哪些变化。 |
 
-**🔄 从 v0.7.0 升级**　将客户端和登录程序一起切到新目录。使用工具白名单时加入 `prepare_reopen_task`。站点需支持 `canReopen`。重开保留原轮历史，由本人确认后开启新一轮。[查看重开步骤和支持范围](docs/TASKS.md#reopen)
+## 🔐 在对话里核对草稿
+
+在支持 MCP 表单的客户端中，配对后可逐项核对任务及预计影响。先在第二个终端运行 `./henubci.command pair`，独立登录并按提示核对配对码。仅限信任客户端且确保每次都由本人填写表单时启用。可选 `pair --quick` 仅简化新增本人工作记录、标记已读两类单项操作，仍需本人勾选。关闭配对窗口即可停止。没有表单时，请使用终端 `decide` 或网站。
+
+[查看确认、拒绝、上传和回执示例](docs/TASKS.md#approval)
 
 ## 🚀 第一次使用
 
-下载上方 ZIP 和校验文件，安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)。macOS 在下载目录执行以下命令，Linux 将第一行的 `shasum -a 256` 换成 `sha256sum`。校验成功后再解压到新目录。
+日常使用推荐 **v0.7.1**。试用候选版请在预发布页下载同名 ZIP 和 SHA-256 校验文件，校验后解压到独立目录，保留原客户端配置。进入源码根目录，用 [uv](https://docs.astral.sh/uv/getting-started/installation/) 安装依赖。
+
+> 新版确认和业务工具需要[配套网站接口](https://github.com/lizhuofan-curry/lab-schedule/pull/20)。请先检查 `permissions`，旧站可继续用原有的浏览器确认。远程 OAuth 试验端只返回绑定身份，不提供远程业务写入。
 
 ```sh
-shasum -a 256 -c HenuBCI-MCP-v0.7.1.zip.sha256
-unzip HenuBCI-MCP-v0.7.1.zip
-cd HenuBCI-MCP-v0.7.1
 chmod 700 .
 uv sync --locked --python 3.12
 .venv/bin/python control_center.py --demo
@@ -47,9 +57,9 @@ uv sync --locked --python 3.12
 
 1. 确认站点已支持任务预览。在项目目录运行 `./控制中心.command --tasks`，按 `1` 核对地址并登录，保持窗口开启。
 2. **终端**按 `t` 输入 `permissions`，或在另一终端运行 `./henubci.command --help`。**AI 客户端**用同一目录的 Python 启动 `server.py --tasks`，也可在 Mac 运行 `./Codex查询.command` 选 `3`。
-3. 查看预览后，本人在独立浏览器会话核对账号、名单、正文、版本及通知范围，选择确认或拒绝。只有回执为 `done` 才表示已执行。
+3. 查看预览后，本人在所选确认渠道核对账号、名单、正文、版本及通知范围，选择确认或拒绝。只有回执为 `done` 才表示已执行。
 
-> 预览会将草稿发送至网站，10 分钟内有效。附件由本人在浏览器选取并上传。禁止把凭据交给 AI 或让 AI 代为确认。普通登录与模拟模式不会启用任务操作。
+> 预览会将草稿发送至网站，10 分钟内有效。附件由本人在终端或网站选取并单独确认上传。禁止把凭据交给 AI 或让 AI 代为确认。普通登录与模拟模式不会启用任务操作。
 
 [任务工具与终端示例](docs/TASKS.md) · [Codex 和 JSON 配置](docs/USAGE.md#client) · [43 项基础工具](docs/USAGE.md#tools) · [图形中心](docs/USAGE.md#desktop) · [远程授权设计](docs/REMOTE-AUTH.md)
 

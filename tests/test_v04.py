@@ -395,6 +395,23 @@ class LoginFlow(unittest.TestCase):
 
 
 class UpdateFlow(unittest.TestCase):
+    def test_release_candidate_does_not_join_stable_channel(self):
+        rc = "v0.9.0-rc.1"
+        self.assertLess(version("v0.7.1"), version(rc))
+        self.assertLess(version("0.9.0.dev1"), version(rc))
+        self.assertLess(version(rc), version("0.9.0-rc.2"))
+        self.assertLess(version(rc), version("v0.9.0"))
+        with self.assertRaises(Problem):
+            version("0.9.0-rc.")
+        with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(
+            200, json=dict(tag_name=rc, draft=False, prerelease=False)
+        ))) as client:
+            with self.assertRaises(Problem):
+                latest(client)
+            with self.assertRaises(Problem):
+                stage(client, rc, Path("."))
+
+
     def test_upgrade_and_checksum(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.assertLess(version("0.4.0.dev0"), version("v0.4.0"))
