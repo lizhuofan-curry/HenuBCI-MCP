@@ -18,6 +18,8 @@
 
 [个人业务、组合操作与终端示例](docs/BUSINESS.md) · [网站能力对照](docs/CAPABILITIES.md) · [远程身份核验与限制](docs/REMOTE-AUTH.md)
 
+**手机查任务**　已部署[手机只读服务](mobile/README.md)的站点可在浏览器打开本站的 `/my-tasks`。用成员账号登录，查看待交、24 小时内截止和待我验收。无需在手机安装客户端，电脑可以关机。该入口与下面的本机版分开部署。
+
 ## 从 MCP 市场安装
 
 [稳定版 v0.8.0 的 5 个模板和 4 份参考资料](docs/GUIDES.md) · [LobeHub 一键模拟体验](https://lobehub.com/mcp/lizhuofan-curry-henubci-mcp)
