@@ -10,7 +10,7 @@
 ![stdio](https://img.shields.io/badge/MCP-stdio-454b59)
 [![MCP Badge](https://lobehub.com/badge/mcp/lizhuofan-curry-henubci-mcp)](https://lobehub.com/mcp/lizhuofan-curry-henubci-mcp)
 
-[📦 稳定版 v0.7.1](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.7.1) · [🧪 v0.9.0-rc.1 预发布](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.9.0-rc.1) · [安装与回退](docs/USAGE.md#upgrade)
+[📦 最新稳定版](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest) · [🧪 v0.9.0-rc.1 预发布](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.9.0-rc.1) · [安装与回退](docs/USAGE.md#upgrade)
 
 </div>
 
@@ -20,9 +20,11 @@
 
 ## 从 MCP 市场安装
 
-请以 [v0.7.1 稳定版](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.7.1) 为准。市场条目可能滞后。每位使用者在自己的 Mac 或 Linux 电脑上安装，本地运行，不提供公共远程地址。
+[最新稳定版和安装包](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest) · [官方 Registry 最新版本](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.lizhuofan-curry%2Fhenubci-mcp/versions/latest) · [维护者发布与自动同步](docs/RELEASE-SYNC.md)
 
-**可选 MCPB 安装**　支持 MCPB 0.4 和 uv 的客户端可在[稳定版发布页](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.7.1)下载同名 `.mcpb` 和 `.mcpb.sha256`。在下载目录用 `shasum -a 256 -c HenuBCI-MCP-v0.7.1.mcpb.sha256` 校验，Linux 可用 `sha256sum -c`。导入后默认启用本人查询。客户端须能找到 uv，首次运行需要安装 Python 3.12 及锁定的依赖。请在客户端实际安装的扩展目录内运行 `uv run --locked --python 3.12 control_center.py` 并保持窗口开启。该目录应仅本人可读写和进入（700）。如果无法定位、设置权限或写入，建议使用稳定版 ZIP。更新或卸载前先备份个人文件，不要分享用过的安装目录。
+以下以 v0.7.1 为例，安装时以最新正式 Release 为准。市场条目可能滞后。每位使用者在自己的 Mac 或 Linux 电脑上安装，本地运行，不提供公共远程地址。
+
+**可选 MCPB 安装**　支持 MCPB 0.4 和 uv 的客户端可在[稳定版发布页](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)下载同名 `.mcpb` 和 `.mcpb.sha256`。把示例版本号替换成下载的版本号，在下载目录用 `shasum -a 256 -c HenuBCI-MCP-v0.7.1.mcpb.sha256` 校验，Linux 可用 `sha256sum -c`。导入后默认启用本人查询。客户端须能找到 uv，首次运行需要安装 Python 3.12 及锁定的依赖。请在客户端实际安装的扩展目录内运行 `uv run --locked --python 3.12 control_center.py` 并保持窗口开启。该目录应仅本人可读写和进入（700）。如果无法定位、设置权限或写入，建议使用稳定版 ZIP。更新或卸载前先备份个人文件，不要分享用过的安装目录。
 
 | v0.7.1 使用方式 | 控制中心 | 客户端启动参数 |
 | --- | --- | --- |
@@ -56,7 +58,7 @@
 
 ## 🚀 第一次使用
 
-日常使用推荐 **v0.7.1**。试用候选版请在预发布页下载同名 ZIP 和 SHA-256 校验文件，校验后解压到独立目录，保留原客户端配置。进入源码根目录，用 [uv](https://docs.astral.sh/uv/getting-started/installation/) 安装依赖。
+日常使用推荐[最新稳定版](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)。试用候选版请在预发布页下载同名 ZIP 和 SHA-256 校验文件，校验后解压到独立目录，保留原客户端配置。进入源码根目录，用 [uv](https://docs.astral.sh/uv/getting-started/installation/) 安装依赖。
 
 > 新版确认和业务工具需要[配套网站接口](https://github.com/lizhuofan-curry/lab-schedule/pull/20)。请先检查 `permissions`，旧站可继续用原有的浏览器确认。远程 OAuth 试验端只返回绑定身份，不提供远程业务写入。
 

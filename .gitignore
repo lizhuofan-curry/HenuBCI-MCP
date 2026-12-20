@@ -35,3 +35,8 @@ logs/
 # Public MCP Registry and bundle manifests
 !/server.json
 !/packaging/mcpb/manifest.json
+
+!/scripts/release/package.json
+!/scripts/release/package-lock.json
+node_modules/
+scripts/release/sync.lock
