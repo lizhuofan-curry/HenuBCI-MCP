@@ -206,7 +206,7 @@ class Center:
                     print(f"{tool:28} {n:5} {success:6.1f}% {ms:9.1f}")
         elif choice == "t" and not self.demo:
             from henubci import main, COMMANDS
-            print("任务命令  permissions · actions · create · assign · upload · submit · review · complete · preview · result")
+            print("任务命令  permissions · actions · create · assign · upload · submit · review · complete · reopen · preview · result")
             print("示例  actions 7   |   submit 7 --body '实验已完成'   |   create --help")
             if not self.tasks:
                 print("若登录服务未启用预览，请退出旧登录，用 control_center.py --tasks 启动并按 1 登录。")

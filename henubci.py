@@ -24,6 +24,7 @@ COMMANDS = {
     "submit": "prepare_submit_result",
     "review": "prepare_review_result",
     "complete": "prepare_complete_task",
+    "reopen": "prepare_reopen_task",
     "upload": "prepare_attachment_upload",
     "preview": "get_operation_preview",
     "result": "get_operation_status",
@@ -70,12 +71,18 @@ def parse(argv):
     for cmd, tool in COMMANDS.items():
         p = sub.add_parser(cmd, help=tool)
         p.add_argument("--json", action="store_true")
-        if cmd in ("task", "actions", "assign", "submit", "review", "complete"):
+        if cmd in ("task", "actions", "assign", "submit", "review", "complete", "reopen"):
             p.add_argument("task_id", type=int)
         if cmd in ("preview", "result"):
             p.add_argument("operation_id")
-        if cmd in ("create", "assign", "submit", "review", "complete"):
+        if cmd in ("create", "assign", "submit", "review", "complete", "reopen"):
             p.add_argument("--request-id", help="同一预览重试复用相同 UUID")
+        if cmd == "reopen":
+            when = p.add_mutually_exclusive_group(required=True)
+            when.add_argument("--deadline", type=deadline, help="新一轮截止时间，默认北京时间")
+            when.add_argument("--no-deadline", dest="deadline", action="store_const", const=None,
+                              help="新一轮不设截止时间")
+            p.add_argument("--claims-open", action="store_true", help="恢复公告领取，仅公告任务可用")
         if cmd == "create":
             p.add_argument("--title", required=True)
             p.add_argument("--description", required=True)
@@ -173,7 +180,7 @@ def main(argv):
     machine = args.pop("json")
     markdown = args.pop("markdown", False)
     response = call_local(
-        COMMANDS[cmd], {k: v for k, v in args.items() if v is not None}
+        COMMANDS[cmd], {k: v for k, v in args.items() if v is not None or (cmd == "reopen" and k == "deadline")}
     )
     if "error" in response:
         if machine:
