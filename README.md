@@ -2,24 +2,38 @@
 
 通过 MCP 的标准输入输出（stdio）查询课程、共同空闲、任务、工作记录和个人消息。适用于 macOS 和 Linux，要求 Python 3.11 及以上。个人模式仅供单人本机使用。
 
-**第一次体验请选离线演示。** 它运行真实的 MCP 客户端和服务进程，用模拟数据演示 22 个工具。无需实验室账号、API 密钥或大模型。安装依赖需要网络。
+**第一次体验请选离线演示。** 它运行真实的 MCP 客户端和服务进程，用模拟数据演示 30 个工具。无需实验室账号、API 密钥或大模型。安装依赖需要网络。
 
-## v0.3.0 任务搜索与附件全文读取
+## v0.4.0
 
-[下载 v0.3.0](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.3.0) · [配套网站更新](https://github.com/lizhuofan-curry/lab-schedule/pull/17)
+[下载源码包](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.4.0/HenuBCI-MCP-v0.4.0.zip) · [SHA-256 校验文件](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.4.0/HenuBCI-MCP-v0.4.0.zip.sha256) · [发布说明](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.4.0)
 
-新增 8 个工具，可组合检索任务、汇总多轮要求与成果、比较版本、提取和搜索附件文字、诊断连接、查看或清理预览缓存。任务搜索依赖网站的只读接口 `GET /api/tasks/search`。其他新增工具复用已有的只读详情、附件接口和本机存储。自建站点需独立升级后端。
+新增本机控制中心和 8 个工具，支持跨任务附件检索、变化追踪和今日简报。复用 v0.3.0 的网站接口，包括 `GET /api/tasks/search`。已兼容 v0.3.0 的站点无需为本版升级。任务和消息等业务数据保持只读。
 
-### 从 v0.2.0 升级
+### 从 v0.3.0 升级
 
-1. 在旧登录终端按 Ctrl+C 正常退出。保留原目录和已下载的文件，在新目录解压并按下方步骤安装。
-2. 修改 MCP 客户端配置中的 Python 和 server.py 路径，重新运行登录程序并重连客户端。若登录时提示已有窗口运行，请先确认旧进程已退出。
-3. 运行 `.venv/bin/python console.py --diagnose`。登录成功后，服务和登录进程的版本都应为 `0.3.0`，终端应发现 22 个工具。诊断只检查当前客户端。其他客户端若仍显示旧列表，请核对配置并重新连接。
-4. 如需退回旧版，先关闭新版登录进程，恢复客户端原路径，重新登录并连接。
+1. 下载上面的 ZIP 和同名校验文件。macOS 运行 `shasum -a 256 -c HenuBCI-MCP-v0.4.0.zip.sha256`，Linux 运行 `sha256sum -c HenuBCI-MCP-v0.4.0.zip.sha256`。确认通过后解压到新目录，保留原目录。
+2. 在新目录按下方快速开始步骤安装依赖并试用离线演示。在旧登录窗口正常退出，再从新目录登录。若使用本机 OCR，请在新目录重新启用。
+3. 将 MCP 客户端的 Python 和 server.py 路径同时指向新目录。使用工具白名单时按需增加下表中的 8 项新工具。重连后运行 `.venv/bin/python console.py --diagnose`，确认服务与登录程序均为 0.4.0。未限制工具时应发现 30 项。
+4. 如需回退，正常退出新版登录，恢复客户端的旧路径和工具配置，重新登录旧版。不同安装目录的预览和变化基线独立保留。
 
-macOS 可在安装 Swift 编译器后执行 `./setup-ocr.command` 启用本机 Vision。Linux 可选装 Tesseract 及 chi_sim 和 eng 语言包。诊断仅检测引擎是否存在，识别结果请核对每页的 method 和 issues。
+### 打开控制中心
 
-2026-12-20，注册成员在正式站验证了标题和正文搜索、跨轮历史、两份 PDF 共 8 页的文本提取及分段续读。6 组关键词的命中页和位置与独立检索结果一致。两份文件均有文字层，扫描件识别另用本机合成样例验证。
+Mac 上双击 **离线控制中心.command**，会打开终端菜单。首次安装需 uv，确认后按锁文件安装依赖。装好后，离线模式仅用模拟数据，不登录网站或检查 GitHub。其他环境可按下文安装后执行 `.venv/bin/python control_center.py --demo`。
+
+- 按 `b` 查看北京时间的今日课程、截止事项、待验收及未读消息。按 `8` 进入工具列表，在「跨任务检索」中用关键词「实验」和任务编号 `7 9` 体验。按 `0` 退出控制中心。
+- 本人模式使用 **控制中心.command** 或 `.venv/bin/python control_center.py`。按 `1` 登录或切换账号，`2` 刷新连接、OCR 和缓存状态，`3` 重启并重新验证身份，`7` 退出登录。只管理本窗口建立的会话，切换账号前会结束旧会话。关闭时会尝试注销。
+- 按 `4` 联网检查 GitHub 稳定版。发现更新后需要输入 YES 才下载并校验 ZIP 与配套 SHA-256 文件，使用 uv 在相邻新目录安装。旧目录保留，客户端配置不会自动切换。切换时先退出旧登录，再调整客户端的 Python 和 server.py 路径并重新登录。回退时按相反步骤操作。
+- 按 `5` 管理预览、搜索索引或重置当前账号的变化基线。按 `6` 查看本机近七天调用次数、成功率和平均耗时。统计按安装目录汇总，跨账号合计。MCP 调用统计仅保存工具名、版本、日期和小时、结果类别、耗时和次数。每次写入时清理 90 天窗口外的记录，位置为 `private/tool-usage.sqlite3`。可在客户端环境中设置 `HENUBCI_MCP_STATS=0` 关闭记录。
+- 按 `9` 体验模拟查询。不要把包含 `private/`、下载原件或预览的目录发给其他人。
+
+### 跨任务检索与变化追踪
+
+1. 调用 `search_all_attachments` 并传入 `{"keyword":"实验","task_ids":[7,9]}`。可指定 1 到 10 项。只有明确要遍历全部可见任务时才用 `all_tasks=true`，每批最多 3 项。默认搜索文字层。扫描件可传 `ocr="auto"`。macOS 安装 Swift 编译器后运行 `./setup-ocr.command` 启用 Vision。Linux 可选装 Tesseract、chi_sim 和 eng 语言包。
+2. 单次最多处理 16 节，返回最多 30 个命中。将返回的 `next` 字段合并到原参数再请求，直到没有续查参数。汇总各批 `issues`，未识别页和读取失败都可能造成遗漏。索引在会话内按需建立，每次搜索重新查询可见附件清单。最多缓存 256 节、4 MiB 正文，约 30 分钟过期，退出会话后丢弃。
+3. 用 `compare_attachments` 比较两份附件可读文字，每侧最多前 8 节、12000 字符。只依据 `complete`、截断标记和 `issues` 判断比较范围，文字相同也无法证明排版、图片或文件字节相同。
+4. 第一次调用 `get_task_changes` 并传入 `{"task_id":7}` 时建立基线，后续调用列出变化并更新基线。传 `advance=false` 只比较。基线按站点和账号隔离，存于 `private/changes/`，仅保留编号、时间、字段摘要等比对信息。退出后保留。历史超过 8 页时拒绝用不完整数据覆盖基线。
+5. `get_daily_briefing` 可附带 `{"task_ids":[7,9]}` 查看最多 3 项任务的变化，不推进基线。简报按需生成，不启动后台定时任务或发送消息。遇到 `complete=false` 时请查相应工具的后续页。
 
 ## 快速开始
 
@@ -62,12 +76,20 @@ Mac 已安装 Codex CLI 的用户也可运行 `./Codex查询.command`，选择 1
 2. 再次检查显示的地址，确认后输入 YES。在终端输入本人的学号和密码。密码不回显。保持窗口打开。
 3. 在第二个终端进入同一目录，运行 `.venv/bin/python console.py` 或 `./本人查询.command`。按菜单编号查询，结果仅显示在本机终端。
 4. 如获准将查询结果交给所选 AI 客户端及模型，可从上述配置中移除 `"--demo"`，保留 server.py 路径并重启客户端。未连接时工具会提示登录，不会自动生成模拟答案。
-5. 用完在登录窗口按 Ctrl+C，关闭本地连接并尝试注销本次登录。若服务不可达，注销可能无法确认。
+5. 用完在控制中心按 0，或在独立登录窗口按 Ctrl+C，关闭本地连接并尝试注销本次登录。若服务不可达，注销可能无法确认。
 
 ## 工具与查询范围
 
 | 工具 | 用途 | 参数提示 |
 | --- | --- | --- |
+| `get_daily_briefing` | 今日简报和指定任务变化 | 可选 task_ids |
+| `get_deadline_overview` | 逾期、24 小时内、后续截止和未定日期 | days 取 1 到 31，offset 续查 |
+| `get_task_notifications` | 筛选或合并任务消息，保留未读状态 | task_id / category / unread / grouped / before |
+| `get_task_progress` | 按轮次查看人员与提交版本分布 | task_id / round_id / before |
+| `get_task_timeline` | 跨轮查看发布、提交和验收时间线 | task_id / before |
+| `get_task_changes` | 比较上次检查后的变化 | task_id / advance |
+| `search_all_attachments` | 跨任务搜索要求附件和成果附件 | keyword / task_ids 或 all_tasks / ocr，按 next 续查 |
+| `compare_attachments` | 比较两份附件的文字 | left、right 各传附件的 arguments，可选 ocr |
 | `diagnose_connection` | 核对版本、连接和 OCR | 可选 client_tool_count |
 | `search_tasks` | 当前轮标题或正文、发布人、状态、任务创建日 | keyword / publisher / status / start / end / before，每页 20 条 |
 | `get_task_full_context` | 汇总正文、名单、历史、验收及附件调用参数 | task_id，默认 4 页，最多 8 页，每页 3 版 |
@@ -120,7 +142,7 @@ MCP 和浏览器各自登录。建议先问「确认我的连接，列出这个�
 - MCP 工具只提供上述业务查询。登录和退出使用后端的会话接口，会产生会话和访问日志。没有发表、删除、验收、改课或消息标读工具。
 - 个人概览和任务摘要依赖 `/api/my/workbench`，消息依赖 `/api/notifications/search`。缺少这些接口时会报错，避免调用会触发状态同步的旧接口。
 - 登录进程在内存中维护会话，通过本机 Unix 套接字处理限定查询。同一系统账号下的其他程序也可能连接，请仅在可信设备上短时使用，勿转发或共享套接字。登录提示目录权限不足时，在克隆目录执行 `chmod 700 .`。
-- 若提示已有连接，请先检查登录窗口。仅在确认原登录进程结束后才可清理残留的 `.personal.sock`。个人模式需要支持 Unix 套接字的系统。
+- 若提示已有连接，请先检查登录窗口。程序会在加锁后检查同属本人的套接字，确认连接已失效才移走残留文件。请勿手工删除使用中的连接。个人模式需要支持 Unix 套接字的系统。
 - 业务文本按数据处理，不执行其中的指令。终端和 AI 客户端可能保留输出。提交问题时请用模拟数据复现，勿上传账号、凭据、截图中的个人信息或真实查询结果。
 
 ## 阅读范围与续查
@@ -139,11 +161,14 @@ MCP 和浏览器各自登录。建议先问「确认我的连接，列出这个�
 .venv/bin/python -m unittest -v
 ```
 
-测试使用模拟 HTTP 响应和临时 Unix 套接字。覆盖工具发现、22 项调用、身份校验、参数错误、查询白名单和接口不可用等场景。离线测试不验证任何真实站点的可用性。
+测试使用模拟 HTTP 响应和临时 Unix 套接字。覆盖工具发现、30 项调用、身份校验、参数错误、查询白名单和接口不可用等场景。离线测试不验证任何真实站点的可用性。
 
 | 文件 | 职责 |
 | --- | --- |
 | server.py / service.py | 工具注册、参数校验、查询及输出字段筛选 |
+| control_center.py / updates.py / tool_metrics.py | 本机菜单、版本校验安装、调用统计 |
+| attachment_index.py / workflows.py | 会话索引与比较、任务变化和简报 |
+| test_v04.py / test_metrics.py | 控制中心、索引、任务与统计测试 |
 | connect.py | 交互式登录和本机连接 |
 | console.py / demo.py | 终端客户端与模拟响应 |
 | document_reader.py / vision.swift | 附件文字解析、搜索和可选本机 OCR |
