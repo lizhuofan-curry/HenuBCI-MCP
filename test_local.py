@@ -13,7 +13,12 @@ from datetime import timedelta
 ORIGIN="https://fixture.invalid"
 ROOT=Path(__file__).resolve().parent
 def cases():
-    return {"get_connection_status":{}, "get_current_user":{}, "list_task_attachments":{"task_id":7},
+    return {"diagnose_connection":{"client_tool_count":22}, "get_task_full_context":{"task_id":7},
+      "search_tasks":{"keyword":"周报"}, "compare_task_versions":{"task_id":7,"left_id":1,"right_id":4},
+      "read_attachment_text":{"task_id":7,"file_id":FILE},
+      "search_attachment_content":{"task_id":7,"file_id":FILE,"keyword":"表格"},
+      "get_cache_status":{}, "clear_preview_cache":{"confirm":True},
+      "get_connection_status":{}, "get_current_user":{}, "list_task_attachments":{"task_id":7},
       "preview_attachment":{"task_id":7,"file_id":FILE},
       "download_attachment":{"task_id":7,"file_id":RESULT,"confirm_save":True},
       "get_my_dashboard":{}, "get_my_schedule":{"day":str(today())},
@@ -30,7 +35,7 @@ async def check(mode,verbose=False):
         tools=(await session.list_tools()).tools
         assert {t.name for t in tools}==set(cases())
         for t in tools:
-            assert t.annotations.readOnlyHint == (t.name not in ("download_attachment", "preview_attachment"))
+            assert t.annotations.readOnlyHint == (t.name not in ("download_attachment", "preview_attachment","clear_preview_cache"))
             assert "self" not in t.inputSchema["properties"]
         for name,arguments in cases().items():
             result=await session.call_tool(name,arguments)
@@ -61,7 +66,7 @@ class Tests(unittest.TestCase):
         # Isolate the socket and scripts from any real login.
         import shutil
         with TemporaryDirectory(dir=ROOT) as tmp:
-            for f in ("server.py","connect.py","service.py","local_files.py"):
+            for f in ("server.py","connect.py","service.py","local_files.py","document_reader.py"):
                 shutil.copy(ROOT/f,tmp)
             with patch.dict(globals(),ROOT=Path(tmp)):
                 prev=os.getcwd()
@@ -82,7 +87,7 @@ class Tests(unittest.TestCase):
         with httpx.Client(base_url="https://fixture.invalid",transport=httpx.MockTransport(capture)) as client:
             q=Queries(client,1,root=self.enterContext(TemporaryDirectory()))
             for n,a in cases().items():self.assertIn("data",dispatch(q,n,a))
-        self.assertEqual(set(requests),{("GET","/api/task-files/"+RESULT),("GET","/api/tasks/7/snapshot"),("GET","/api/task-files/"+FILE),("GET","/api/my/workbench"),("GET","/api/students"),
+        self.assertEqual(set(requests),{("GET","/api/tasks/search"),("GET","/api/task-files/"+RESULT),("GET","/api/tasks/7/snapshot"),("GET","/api/task-files/"+FILE),("GET","/api/my/workbench"),("GET","/api/students"),
             ("GET","/api/students/1/work"),("GET","/api/students/1/schedule"),
             ("POST","/api/notifications/search"),("POST","/api/availability/query")})
     def test_not_logged_in(self):

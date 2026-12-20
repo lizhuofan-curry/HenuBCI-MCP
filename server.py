@@ -6,13 +6,13 @@ import socket
 import sys
 from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
-from service import Queries, TOOLS, dispatch, connection
+from service import Queries, TOOLS, dispatch, connection, diagnostics
 from connect import SOCK
 
 def call_local(name,args):
     try:
         with socket.socket(socket.AF_UNIX) as s:
-            s.settimeout(28)
+            s.settimeout(42 if name in ("read_attachment_text","search_attachment_content") else 28)
             s.connect(SOCK)
             s.sendall(json.dumps({"name":name,"args":args},default=str).encode()+b"\n")
             with s.makefile("rb") as f:
@@ -20,8 +20,8 @@ def call_local(name,args):
     except (OSError,ValueError) as exc:
         if name == "get_connection_status":
             if isinstance(exc, (FileNotFoundError, ConnectionRefusedError)):
-                return {"data":connection("disconnected","请本人在终端运行 登录.command，勿把密码发给 AI。")}
-            return {"data":connection("unavailable","登录进程未响应，请检查本机连接。")}
+                return {"localFailure":True,"data":connection("disconnected","请本人在终端运行 登录.command，勿把密码发给 AI。")}
+            return {"localFailure":True,"data":connection("unavailable","登录进程未响应，请检查本机连接。")}
         return {"error":"个人连接未开启或超时。请本人在本机终端运行 登录.command，勿把密码发给 AI。"}
 
 def make_server(demo=False):
@@ -37,7 +37,15 @@ def make_server(demo=False):
         sig=inspect.signature(fn)
         sig=sig.replace(parameters=list(sig.parameters.values())[1:])
         def invoke(**kwargs) -> dict[str, object]:
-            result=dispatch(queries,name,kwargs) if demo else call_local(name,kwargs)
+            if name == "diagnose_connection" and not demo:
+                probe = call_local("get_connection_status",{})
+                status = probe.get("data") or {"state":"incompatible","connected":False,
+                                               "message":"请更新登录程序。","version":None}
+                if status["state"] in ("disconnected","unavailable") and "localFailure" in probe:
+                    status["version"] = None
+                result = {"data":diagnostics(status,kwargs.get("client_tool_count"))}
+            else:
+                result=dispatch(queries,name,kwargs) if demo else call_local(name,kwargs)
             if "error" in result:
                 raise ValueError(result["error"])
             out = {"source":mode, "result":result["data"]}
@@ -53,8 +61,8 @@ def make_server(demo=False):
         output = CallToolResult if name == "get_task_attachment" else dict[str, object]
         invoke.__signature__=sig.replace(return_annotation=output)
         invoke.__annotations__={**fn.__annotations__, "return":output}
-        read_only = name not in ("preview_attachment","download_attachment")
-        mcp.tool(annotations=ToolAnnotations(readOnlyHint=read_only,destructiveHint=False,
+        read_only = name not in ("preview_attachment","download_attachment","clear_preview_cache")
+        mcp.tool(annotations=ToolAnnotations(readOnlyHint=read_only,destructiveHint=name=="clear_preview_cache",
                   idempotentHint=read_only,openWorldHint=not demo))(invoke)
     for name in TOOLS:
         register(name)

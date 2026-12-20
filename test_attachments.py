@@ -128,7 +128,8 @@ class AttachmentTests(TestCase):
         for size,status,mime,data in [(len(pdf),200,"text/html",pdf),(len(pdf),302,mime,pdf),
                 (len(pdf),200,mime,b"X"*len(pdf)),(1,200,mime,pdf),(len(pdf)+1,200,mime,pdf),
                 (MAX_BYTES+1,200,mime,pdf)]:
-            self.assertIn("error",dispatch(q,"preview_attachment",ARGS))
+            # Exercise a new transfer, not a previously validated cache hit.
+            self.assertIn("error",dispatch(self.query(handler),"preview_attachment",ARGS))
         self.assertEqual(list(path.parent.iterdir()),[path])
 
     def test_directory_symlink_rejected(self):

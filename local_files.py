@@ -7,6 +7,7 @@ import tempfile
 import time
 
 MAX_BYTES = 10 * 1024 * 1024
+CACHE_LIMIT = 50*1024*1024
 TTL = 30 * 60
 PREVIEW = {"pdf", "png", "jpg", "jpeg", "txt", "md", "markdown"}
 ALLOWED = PREVIEW | {"csv", "doc", "docx", "xls", "xlsx", "ppt", "pptx"}
@@ -20,6 +21,8 @@ class LocalFiles:
         self.root = Path(root).absolute()
         self.account = sha256(f"{origin}\n{member}".encode()).hexdigest()[:24]
         self.next_check = 0
+        self._memory = {}
+        self._paths = {}
 
     def _folder(self, temporary, create):
         path = self.root
@@ -35,16 +38,62 @@ class LocalFiles:
                 raise Problem("附件目录需要仅限本人访问，请检查权限。")
         return path
 
+    def _previews(self):
+        folder = self._folder(True, False)
+        if not folder:
+            return []
+        return [p for p in folder.glob("preview-*") if not p.is_symlink() and p.is_file()]
+
+    def status(self):
+        temp = self._previews()
+        return {"previewCount":len(temp), "previewBytes":sum(p.stat().st_size for p in temp),
+                "previewLimit":CACHE_LIMIT,"ttlSeconds":TTL,"memoryEntries":len(self._memory),
+                "memoryBytes":sum(len(entry[1]) for entry in self._memory.values()),
+                "memoryLimit":CACHE_LIMIT}
+
     def cleanup(self, *, logout=False):
         now = time.time()
         if not logout and now < self.next_check:
             return
         self.next_check = now + 30
-        folder = self._folder(True, False)
-        if folder:
-            for path in folder.glob("preview-*"):
-                if not path.is_symlink() and path.is_file() and (logout or path.stat().st_mtime <= now - TTL):
-                    path.unlink(missing_ok=True)
+        for key,(at,_) in list(self._memory.items()):
+            if logout or at+TTL <= now:
+                del self._memory[key]
+        for path in self._previews():
+            if logout or path.stat().st_mtime <= now-TTL:
+                path.unlink(missing_ok=True)
+        self._paths = {k:p for k,p in self._paths.items() if not logout and p.exists()}
+
+    def cached(self, key):
+        entry = self._memory.get(key)
+        if not entry:
+            return None
+        if entry[0]+TTL <= time.time():
+            del self._memory[key]
+            return None
+        return entry[1]
+
+    def remember(self, key, data):
+        self._memory[key] = (time.time(),bytes(data))
+        while len(self._memory)>64 or sum(len(v[1]) for v in self._memory.values())>CACHE_LIMIT:
+            del self._memory[next(iter(self._memory))]
+
+    def _reuse(self, digest, ext, size, folder):
+        path = self._paths.get((digest,ext))
+        if path and path.parent == folder and not path.is_symlink() and path.is_file():
+            info = path.stat()
+            remaining = int(info.st_mtime+TTL-time.time())
+            if (0 < remaining <= TTL and info.st_size == size and not info.st_mode & 0o077
+                    and sha256(path.read_bytes()).hexdigest() == digest):
+                return {"localPath":str(path),"uri":path.as_uri(),"temporary":True,
+                        "ttlSeconds":remaining, "size":size,"sha256":digest,"reused":True}
+        paths = sorted(self._previews(),key=lambda p:p.stat().st_mtime)
+        used = sum(p.stat().st_size for p in paths)
+        while paths and (used+size > CACHE_LIMIT or len(paths)>=64):
+            oldest = paths.pop(0)
+            used -= oldest.stat().st_size
+            oldest.unlink(missing_ok=True)
+        return None
 
     def write(self, name, data, temporary):
         stem, _, ext = name.rpartition(".")
@@ -57,6 +106,11 @@ class LocalFiles:
             raise Problem("文件内容与扩展名不符。")
         stem = re.sub(r"[^\w-]+", "_", stem)[:45] or "file"
         folder = self._folder(temporary, True)
+        digest = sha256(data).hexdigest()
+        if temporary:
+            cached = self._reuse(digest, ext, len(data), folder)
+            if cached:
+                return cached
         prefix = ("preview-" if temporary else "") + stem + "-"
         fd, filename = tempfile.mkstemp(prefix=prefix, suffix="."+ext, dir=folder)
         path = Path(filename)
@@ -66,6 +120,8 @@ class LocalFiles:
         except BaseException:
             path.unlink(missing_ok=True)
             raise
-        return {"localPath":str(path), "uri":path.as_uri(), "temporary":temporary,
+        if temporary:
+            self._paths[digest,ext] = path
+        return {"localPath":str(path), "uri":path.as_uri(), "temporary":temporary, "reused":False,
                 "ttlSeconds":TTL if temporary else None, "size":len(data),
-                "sha256":sha256(data).hexdigest()}
+                "sha256":digest}
