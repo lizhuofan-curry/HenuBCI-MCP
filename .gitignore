@@ -31,3 +31,7 @@ logs/
 
 .desktop-*.lock
 *.app/
+
+# Public MCP Registry and bundle manifests
+!/server.json
+!/packaging/mcpb/manifest.json
