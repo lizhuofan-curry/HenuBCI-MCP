@@ -1,8 +1,8 @@
 # HenuBCI 远程 MCP 成员授权设计
 
-手机浏览器使用[同站只读 MCP](../mobile/README.md)，登录由现有网站负责。下面讨论的是第三方 AI 客户端独立授权，不能把网站 Cookie 复制给它。
+手机浏览器使用[同站只读 MCP](../mobile/README.md)，登录由现有网站负责。[Claude 专用 OAuth 接入](../mobile/CLAUDE.md) 使用独立的 `/ai/mcp`，支持本人查询和受限预览。下面保留早期通用客户端原型与长期设计。请勿把网站 Cookie 复制给第三方客户端。
 
-**第三方客户端已实现进程内只读原型，未接入正式身份系统，未开放端口。** [模拟授权服务与资源端](../examples/remote_lab.py) 由 [协议回归](../tests/test_remote_lab.py) 通过 HTTPX ASGI 调用。执行 `.venv/bin/python -B -m unittest tests.test_remote_lab` 即可复测。
+**通用实验客户端已实现进程内只读原型，未接入正式身份系统，未开放端口。** [模拟授权服务与资源端](../examples/remote_lab.py) 由 [协议回归](../tests/test_remote_lab.py) 通过 HTTPX ASGI 调用。执行 `.venv/bin/python -B -m unittest tests.test_remote_lab` 即可复测。
 
 原型使用两个虚构成员，身份和同意结果由测试夹具注入。只有一个预注册客户端、一个回调、一个 tasks:read 范围和一个 list_my_tasks 查询。验证发现、同意与拒绝、S256、一次性授权码、资源绑定、过期、停用、跨身份隔离和撤销。授权服务使用内存字典，未验证真实浏览器登录、TLS、跨进程内省及实际账户授权。设计参考 [MCP 授权规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization) 和 [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)。
 
