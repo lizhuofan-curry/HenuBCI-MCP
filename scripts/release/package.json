@@ -1,0 +1,7 @@
+{
+  "name": "lobe-cli",
+  "private": true,
+  "dependencies": {
+    "@lobehub/market-cli": "0.3.1"
+  }
+}
