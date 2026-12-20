@@ -6,6 +6,12 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 labels = {
+    "watch_task": "关注任务",
+    "unwatch_task": "取消关注并删除关注历史",
+    "list_watched_tasks": "关注列表",
+    "check_watched_tasks": "检查关注变化",
+    "get_watch_history": "关注历史",
+    "get_personal_briefing": "含关注变化的个人简报",
     "get_daily_briefing": "每日简报",
     "get_deadline_overview": "截止事项",
     "get_task_progress": "轮次进度",
@@ -44,6 +50,18 @@ def params(name, demo):
         from test_local import cases
 
         return cases()[name]
+    if name in ("watch_task", "unwatch_task", "get_watch_history"):
+        args = {"task_id": int(input("任务编号："))}
+        if name != "get_watch_history":
+            if input(labels[name] + "，确认请输入 YES：") != "YES":
+                return None
+            args["confirm"] = True
+        return args
+    if name in ("check_watched_tasks", "get_personal_briefing"):
+        args = {"offset": int(input("偏移量（回车首页）：") or 0)}
+        if name == "check_watched_tasks":
+            args["advance"] = input("更新基线并记录本次变化？输入 YES 确认：") == "YES"
+        return args
     if name == "get_daily_briefing":
         ids = input("附带比较的任务编号（最多3个，空格分隔，回车跳过）：").split()
         return {"task_ids": list(map(int, ids))} if ids else {}

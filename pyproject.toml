@@ -1,5 +1,8 @@
 [project]
 name = "henubci-mcp"
-version = "0.4.0"
+version = "0.5.0"
 requires-python = ">=3.11"
 dependencies = ["mcp>=1.12,<2","httpx>=0.28,<1","pypdfium2>=4.30,<6","pillow>=11","defusedxml>=0.7"]
+
+[project.optional-dependencies]
+desktop = ["PySide6-Essentials>=6.8,<7"]
