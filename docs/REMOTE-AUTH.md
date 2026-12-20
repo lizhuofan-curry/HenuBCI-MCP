@@ -1,6 +1,12 @@
 # HenuBCI 远程 MCP 成员授权设计
 
-**设计稿 · 尚未实现、未启用**。本地版继续走 stdio 和本人登录进程。远程试点只接入指定客户端及测试成员，不把桌面进程、Unix 套接字、个人 Cookie 或本机文件暴露给网络。本文的域名、路径与权限名称是设计示例。
+**已实现进程内只读原型，未接入正式身份系统，未开放端口。** [模拟授权服务与资源端](../examples/remote_lab.py) 由 [协议回归](../tests/test_remote_lab.py) 通过 HTTPX ASGI 调用。执行 `.venv/bin/python -B -m unittest tests.test_remote_lab` 即可复测。
+
+原型使用两个虚构成员，身份和同意结果由测试夹具注入。只有一个预注册客户端、一个回调、一个 tasks:read 范围和一个 list_my_tasks 查询。验证发现、同意与拒绝、S256、一次性授权码、资源绑定、过期、停用、跨身份隔离和撤销。授权服务使用内存字典，未验证真实浏览器登录、TLS、跨进程内省及实际账户授权。设计参考 [MCP 授权规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization) 和 [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)。
+
+## 正式环境的设计目标
+
+本地版继续走 stdio 和本人登录进程。远程试点只接入指定客户端及测试成员，不把桌面进程、Unix 套接字、个人 Cookie 或本机文件暴露给网络。本文的域名、路径与权限名称是设计示例。
 
 ## 请求如何到达业务层
 
@@ -72,3 +78,21 @@ sequenceDiagram
 用两个成员交叉访问本人工作记录、他人通知、无权附件和旧轮次。分别验证错误受众、伪造回调、缺失 PKCE、重放授权码、授权撤销、账号停用、跨会话续流、缓存隔离、服务不可用及只读前后数据库业务状态。全部通过后再决定是否开通试点。当前本地测试不覆盖真实远程 OAuth。
 
 设计依据见 [MCP Authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)、[MCP Security Best Practices](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices) 和 [OAuth 2.0 Security BCP](https://www.rfc-editor.org/rfc/rfc9700.html)。
+
+## v0.9.0-rc.1 可配置的资源端
+
+[ASGI 工厂](../henubci_mcp/remote.py) 与上面的模拟发证服务分开。只提供 `get_remote_identity`，返回绑定成员编号。它不读取本机登录文件，不加载 83 个本机工具，未接入正式账号权限或远程业务写入。
+
+授权服务须预先注册资源服务器和调用方，支持 HTTPS、Basic 客户端认证和访问令牌内省。资源端每请求查询一次，拒绝重定向、超时、非活动令牌、签发方或受众不符、错误客户端、未绑定主体及过期授权。本站要求单一受众，且内省返回 iss、sub、client_id、aud、exp、active、明确的 Bearer token_type 和包含 mcp:identity 的 scope。资源端拒绝缺少令牌类型以及携带 cnf 的发送方绑定令牌。服务端应只对访问令牌返回有效，禁止把刷新令牌当访问令牌。协议参考 [RFC 7662](https://www.rfc-editor.org/rfc/rfc7662.html) 和 [MCP 授权规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)。
+
+所有配置使用 `HENUBCI_OAUTH_` 前缀，由服务进程单独注入，不写入仓库、命令行或客户端配置。
+
+| 后缀 | 用途 |
+| --- | --- |
+| ISSUER、INTROSPECTION_URL | 可信发行方和固定内省端点，必须使用 HTTPS |
+| RESOURCE | 完整资源地址，路径为 /mcp。TLS 代理须保留对应的 Host |
+| CLIENT_ID、CLIENT_SECRET | 资源服务器调用内省接口的凭据 |
+| ALLOWED_CLIENT | 允许的 MCP 客户端编号，与上面的资源服务器身份区分 |
+| MEMBERS | 经管理员核实的主体到成员编号的 JSON 映射，模拟格式为 `{"fixture-a":1}` |
+
+在隔离环境提供全部配置后，可用 `.venv/bin/uvicorn henubci_mcp.remote:remote_app --factory --host 127.0.0.1` 加载。默认不启动。[边界测试](../tests/test_review.py) 在进程内模拟内省响应，验证 HTTP 401、403、已绑定主体、撤销及故障拒绝。另外使用独立的本机 oidc-provider 及临时证书完成了 HTTPS 联测。无头 Chrome 用虚构身份完成开发登录和同意，核对回调 state 后用 S256 兑换令牌。身份工具返回预期成员，撤销后返回 401，重复兑换授权码返回 400。未接入组织身份源、正式证书和真实成员。正式接入前还需要验证账号停用和解除绑定的同步、真实客户端回调及授权撤销。

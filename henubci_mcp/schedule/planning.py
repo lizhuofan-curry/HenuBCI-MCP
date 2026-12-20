@@ -53,7 +53,7 @@ def schedule(q, week, day):
             a, b = c["startPeriod"], c["endPeriod"]
             if a > b or a not in times or b not in times:
                 raise Problem("课表节次不完整。")
-            courses.append(dict(select(c, "name location startPeriod endPeriod"),
+            courses.append(dict(select(c, "id name teacher location note color weeks startPeriod endPeriod"),
                                 start=clock(minute(times[a]["startTime"])),
                                 end=clock(minute(times[b]["endTime"]))))
         days.append(dict(day=str(d), weekday=d.isoweekday(),

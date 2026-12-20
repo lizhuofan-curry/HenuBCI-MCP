@@ -41,7 +41,7 @@ class TestOperations(unittest.TestCase):
 
     def test_discovery(self):
         tools = make_server(tasks=True)._tool_manager.list_tools()
-        self.assertEqual(len(tools), 54)
+        self.assertEqual(len(tools), 83)
         self.assertTrue(set(TASK_TOOLS) <= set(t.name for t in tools))
         for t in tools:
             self.assertFalse(t.name.startswith(("confirm", "execute", "delete")))
@@ -144,7 +144,7 @@ class TestOperations(unittest.TestCase):
                 status = self.q.get_connection_status()
                 self.assertEqual(status["taskProposals"], enabled)
                 self.assertEqual(
-                    bool(diagnostics(status, 54, True)["advice"]), not enabled
+                    bool(diagnostics(status, 83, True)["advice"]), not enabled
                 )
 
     def test_reopen(self):

@@ -6,6 +6,7 @@ from pathlib import Path
 import json
 import shlex
 from henubci_mcp.tasks.operations import TASK_TOOLS
+from henubci_mcp.tasks.interactive import INTERACTIVE
 import os
 import sqlite3
 import subprocess
@@ -126,7 +127,7 @@ class Center:
         print(f"  登录状态  {label}    网站  {site}    基础工具  {len(TOOLS)} 项")
         print("  登录程序 ", status.get("version") or "—", "   OCR ", d["ocrEngine"] or "未启用")
         if self.tasks:
-            print("  任务预览模式 · 另有", len(TASK_TOOLS), "项任务工具，须本人在网站确认。")
+            print("  任务预览模式 · 另有", len(TASK_TOOLS)+len(INTERACTIVE), "项任务工具，须本人独立确认。")
         if status["connected"]:
             info = self.call("get_cache_status")
             print(
@@ -156,6 +157,13 @@ class Center:
         if self.owned:
             if input("结束本窗口的当前会话？输入 YES 确认：") != "YES":
                 return
+            if self.tasks:
+                try:
+                    pending=self.call("list_pending_operations").get("operations",[])
+                    if pending and input(f"尚有 {len(pending)} 个待确认草稿，退出将清除本会话草稿与回执。输入 EXIT 继续：")!="EXIT":
+                        return
+                except Problem:
+                    print("无法查询待确认草稿，退出将结束本会话。")
             self.stack.close()
             self.owned = None
             print("已关闭本机连接。")
@@ -206,7 +214,11 @@ class Center:
                     print(f"{tool:28} {n:5} {success:6.1f}% {ms:9.1f}")
         elif choice == "t" and not self.demo:
             from henubci import main, COMMANDS
-            print("任务命令  permissions · actions · create · assign · upload · submit · review · complete · reopen · preview · result")
+            print("任务命令  permissions · actions · create · assign · upload · submit · review · complete · reopen")
+            print("管理  edit · deadline · delivery · capacity · cancel · claim · close-claims")
+            print("个人  work-add · work-edit · work-delete · course-add · course-edit · course-delete")
+            print("消息与组合  read-notices · delete-notices · workflow · pair --quick")
+            print("核对  doctor · pair · pending · preview · decide · decline · result · wait · history")
             print("示例  actions 7   |   submit 7 --body '实验已完成'   |   create --help")
             if not self.tasks:
                 print("若登录服务未启用预览，请退出旧登录，用 control_center.py --tasks 启动并按 1 登录。")
@@ -335,14 +347,19 @@ def main():
                     print("  0", tag("🚪", "关闭控制中心（同时退出本窗口的登录）"))
                     choice = input("请选择：").strip()
                 if choice == "0":
+                    if center.owned and center.tasks:
+                        center.manage("7")
+                        if center.owned:
+                            continue
                     break
                 center.perform(choice)
                 if choice in ("1", "3", "7"):
                     center.show()
             except Problem as exc:
                 print(str(exc))
-            except (httpx.HTTPError, KeyError, ValueError, zipfile.BadZipFile):
-                print("请求或数据校验失败，请检查站点、网络及版本。")
+            except (httpx.HTTPError, KeyError, ValueError, zipfile.BadZipFile) as exc:
+                from connect import explain_failure
+                print(explain_failure(exc))
             except (OSError, sqlite3.Error, subprocess.SubprocessError):
                 print("本机操作失败，请检查目录权限、依赖及可用空间。")
     except (KeyboardInterrupt, EOFError):
