@@ -3,8 +3,8 @@ from pathlib import Path
 import httpx
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from service import dispatch, Queries, TOOLS, today, Problem
-from demo import fixture, respond, FILE, RESULT, PNG, TEXT
+from service import dispatch, Queries, today, Problem
+from demo import fixture, respond, FILE, SECOND, RESULT
 from connect import Local,Handler,login,trusted_origin
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -13,7 +13,12 @@ from datetime import timedelta
 ORIGIN="https://fixture.invalid"
 ROOT=Path(__file__).resolve().parent
 def cases():
-    return {"diagnose_connection":{"client_tool_count":22}, "get_task_full_context":{"task_id":7},
+    ref={"task_id":7,"file_id":FILE}
+    return {"get_daily_briefing":{}, "get_deadline_overview":{}, "get_task_timeline":{"task_id":7},
+      "get_task_progress":{"task_id":7},"get_task_changes":{"task_id":7},
+      "get_task_notifications":{"task_id":7},"search_all_attachments":{"task_ids":[7,9],"keyword":"实验"},
+      "compare_attachments":{"left":ref,"right":{"task_id":9,"file_id":SECOND}},
+      "diagnose_connection":{"client_tool_count":30}, "get_task_full_context":{"task_id":7},
       "search_tasks":{"keyword":"周报"}, "compare_task_versions":{"task_id":7,"left_id":1,"right_id":4},
       "read_attachment_text":{"task_id":7,"file_id":FILE},
       "search_attachment_content":{"task_id":7,"file_id":FILE,"keyword":"表格"},
@@ -35,7 +40,7 @@ async def check(mode,verbose=False):
         tools=(await session.list_tools()).tools
         assert {t.name for t in tools}==set(cases())
         for t in tools:
-            assert t.annotations.readOnlyHint == (t.name not in ("download_attachment", "preview_attachment","clear_preview_cache"))
+            assert t.annotations.readOnlyHint == (t.name not in ("download_attachment", "preview_attachment","clear_preview_cache","get_task_changes"))
             assert "self" not in t.inputSchema["properties"]
         for name,arguments in cases().items():
             result=await session.call_tool(name,arguments)
@@ -66,7 +71,7 @@ class Tests(unittest.TestCase):
         # Isolate the socket and scripts from any real login.
         import shutil
         with TemporaryDirectory(dir=ROOT) as tmp:
-            for f in ("server.py","connect.py","service.py","local_files.py","document_reader.py"):
+            for f in ("server.py","connect.py","service.py","local_files.py","document_reader.py","attachment_index.py","workflows.py","tool_metrics.py"):
                 shutil.copy(ROOT/f,tmp)
             with patch.dict(globals(),ROOT=Path(tmp)):
                 prev=os.getcwd()
@@ -87,7 +92,7 @@ class Tests(unittest.TestCase):
         with httpx.Client(base_url="https://fixture.invalid",transport=httpx.MockTransport(capture)) as client:
             q=Queries(client,1,root=self.enterContext(TemporaryDirectory()))
             for n,a in cases().items():self.assertIn("data",dispatch(q,n,a))
-        self.assertEqual(set(requests),{("GET","/api/tasks/search"),("GET","/api/task-files/"+RESULT),("GET","/api/tasks/7/snapshot"),("GET","/api/task-files/"+FILE),("GET","/api/my/workbench"),("GET","/api/students"),
+        self.assertEqual(set(requests),{("GET","/api/tasks/9/snapshot"),("GET","/api/task-files/"+SECOND),("GET","/api/tasks/search"),("GET","/api/task-files/"+RESULT),("GET","/api/tasks/7/snapshot"),("GET","/api/task-files/"+FILE),("GET","/api/my/workbench"),("GET","/api/students"),
             ("GET","/api/students/1/work"),("GET","/api/students/1/schedule"),
             ("POST","/api/notifications/search"),("POST","/api/availability/query")})
     def test_not_logged_in(self):

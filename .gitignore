@@ -25,3 +25,6 @@ logs/
 .idea/
 .vscode/
 .codex/
+
+.personal.lock
+.personal.sock.stale-*

@@ -23,6 +23,13 @@ class LocalFiles:
         self.next_check = 0
         self._memory = {}
         self._paths = {}
+        self._index = None
+
+    def search_index(self):
+        if self._index is None:
+            from attachment_index import SessionIndex
+            self._index = SessionIndex()
+        return self._index
 
     def _folder(self, temporary, create):
         path = self.root
@@ -46,7 +53,8 @@ class LocalFiles:
 
     def status(self):
         temp = self._previews()
-        return {"previewCount":len(temp), "previewBytes":sum(p.stat().st_size for p in temp),
+        index = self._index.status() if self._index else dict(indexSections=0,indexTextBytes=0,indexEngine="idle")
+        return {**index,"previewCount":len(temp), "previewBytes":sum(p.stat().st_size for p in temp),
                 "previewLimit":CACHE_LIMIT,"ttlSeconds":TTL,"memoryEntries":len(self._memory),
                 "memoryBytes":sum(len(entry[1]) for entry in self._memory.values()),
                 "memoryLimit":CACHE_LIMIT}
@@ -56,6 +64,12 @@ class LocalFiles:
         if not logout and now < self.next_check:
             return
         self.next_check = now + 30
+        if self._index:
+            if logout:
+                self._index.close()
+                self._index = None
+            else:
+                self._index.prune()
         for key,(at,_) in list(self._memory.items()):
             if logout or at+TTL <= now:
                 del self._memory[key]

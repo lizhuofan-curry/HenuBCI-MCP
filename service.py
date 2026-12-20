@@ -8,7 +8,9 @@ import httpx
 import json
 from difflib import unified_diff
 from document_reader import read_document, ocr_engine
-from pydantic import Field, StrictBool, validate_call
+import attachment_index
+import workflows
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, validate_call
 
 from local_files import LocalFiles, Problem, MAX_BYTES, ALLOWED, PREVIEW
 
@@ -17,11 +19,19 @@ FileId = Annotated[str,Field(
 ID = Annotated[int, Field(gt=0, le=9007199254740991)]
 Section = Literal["todo", "due", "review"]
 TOOLS = {}
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 TextQuery = Annotated[str,Field(min_length=1,max_length=100)]
 DocLimit = Annotated[int,Field(ge=1,le=20)]
 DocOffset = Annotated[int,Field(ge=0,le=10485760)]
 OCR = Literal["off","auto","force"]
+
+class AttachmentRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    task_id: ID
+    file_id: FileId
+    round_id: ID|None = None
+    before: ID|None = None
+
 
 class AccessProblem(Problem):
     def __init__(self, state, message):
@@ -389,7 +399,7 @@ class Queries:
         before = self.files.status()
         self.files.cleanup(logout=True)
         return {"clearedFiles":before["previewCount"],"clearedBytes":before["previewBytes"],
-                "clearedMemoryBytes":before["memoryBytes"],"downloadsPreserved":True}
+                "clearedIndexSections":before["indexSections"],"clearedMemoryBytes":before["memoryBytes"],"downloadsPreserved":True}
 
     @tool
     def search_tasks(self, keyword:TextQuery|None=None, publisher:Annotated[str,Field(min_length=1,max_length=50)]|None=None,
@@ -522,6 +532,58 @@ class Queries:
         """附件内不区分大小写的字面搜索，返回位置和片段。沿用 arguments 和 next 参数续查。
         next 非空或 issues 有未识别页时，不得声称已搜完整份附件。"""
         return self._document(task_id,file_id,round_id,before,start,offset,limit,ocr,keyword)
+
+
+    @tool
+    def get_daily_briefing(self,task_ids:Annotated[list[ID],Field(min_length=1,max_length=3)]|None=None) -> dict:
+        """本人北京时间今日简报，优先显示逾期、临期、待验收，另含课程和按任务分组的未读消息。不标读。可指定最多三个任务比对已存基线，不推进。"""
+        out=workflows.briefing(self)
+        out["changes"]=[self.get_task_changes(ident,advance=False) for ident in dict.fromkeys(task_ids or [])]
+        return out
+
+    @tool
+    def get_deadline_overview(self,days:Annotated[int,Field(ge=1,le=31)]=7,
+                              offset:Annotated[int,Field(ge=0,le=10000)]=0) -> dict:
+        """本人待交按逾期、未来24小时、后续和无截止日期分组。按 nextOffset 续查。"""
+        return workflows.deadlines(self,days,offset)
+
+    @tool
+    def get_task_notifications(self,task_id:ID|None=None,
+            category:Literal["all","assignment","submission","review","other"]="all",
+            unread:bool=False,grouped:bool=False,before:ID|None=None) -> dict:
+        """按任务、类别筛选本人通知。grouped 为真时按任务聚合，沿用 nextBefore 续查。不标读。"""
+        return workflows.notifications(self,task_id,category,unread,before,grouped)
+
+    @tool
+    def get_task_progress(self,task_id:ID,round_id:ID|None=None,before:ID|None=None) -> dict:
+        """当前或指定轮执行名单及已读提交版本分布。不凭未提交推断工作量。用 nextBefore 续查。"""
+        if round_id is None:
+            round_id = self._snapshot(task_id,None,None)["round"]["id"]
+        return workflows.progress(self.get_task_full_context(task_id,round_id,before))
+
+    @tool
+    def get_task_timeline(self,task_id:ID,before:ID|None=None) -> dict:
+        """跨轮发布、重开、提交、退回和验收的有据事件，按北京时间排序。传 nextBefore 为 before 续查。"""
+        return workflows.timeline(self.get_task_full_context(task_id,before=before))
+
+    @tool
+    def get_task_changes(self,task_id:ID,advance:StrictBool=True) -> dict:
+        """对比上次本机检查。默认保存新的字段摘要作为基线，首次没有历史。advance=false 只比较。"""
+        return workflows.changes(self,task_id,advance)
+
+    @tool
+    def search_all_attachments(self,keyword:TextQuery,
+            task_ids:Annotated[list[ID],Field(min_length=1,max_length=10)]|None=None,
+            all_tasks:StrictBool=False,before_task:ID|None=None,
+            cursor:Annotated[str,Field(max_length=200)]|None=None,ocr:OCR="off") -> dict:
+        """跨多个指定任务和历史成果搜索。只有明确要求全部可见任务时用 all_tasks=true。
+        默认只查文字层。可选 ocr=auto。续查保留原参数并覆盖 next，合并每段 issues，未识别页不能当作零命中。"""
+        return attachment_index.search(self,keyword,task_ids,all_tasks,before_task,cursor,ocr)
+
+    @tool
+    def compare_attachments(self,left:AttachmentRef,right:AttachmentRef,ocr:OCR="off") -> dict:
+        """传入两项附件的 arguments 作为 left、right，比较可提取文字。检查 complete、issues 和截断标记。"""
+        return attachment_index.compare(self,left,right,ocr)
 
 
 def diagnostics(status, count=None):
