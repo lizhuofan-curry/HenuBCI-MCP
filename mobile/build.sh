@@ -10,6 +10,6 @@ fi
 uv pip install ${sources[@]+"${sources[@]}"} --target "$stage/deps" --link-mode copy \
   --python-version 3.12 --python-platform x86_64-manylinux_2_28 --only-binary :all: \
   --require-hashes -r requirements-linux-amd64.txt
-cp Dockerfile app.py __init__.py index.html "$stage/"
+cp Dockerfile app.py claude.py claude_auth.py __init__.py index.html "$stage/"
 chmod -R a+rX "$stage"
 docker build --platform linux/amd64 --pull=false -t "${1:-henubci-mobile:local}" "$stage"

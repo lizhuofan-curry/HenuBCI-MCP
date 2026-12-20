@@ -20,6 +20,8 @@
 
 **手机查任务**　已部署[手机只读服务](mobile/README.md)的站点可在浏览器打开本站的 `/my-tasks`。用成员账号登录，查看待交、24 小时内截止和待我验收。无需在手机安装客户端，电脑可以关机。该入口与下面的本机版分开部署。
 
+**Claude 手机端**　[连接与授权指南](mobile/CLAUDE.md) · 使用本站 `/ai/mcp` 查询本人任务、核对执行人、生成布置预览和查询回执。发布由本人在独立网站会话中确认。
+
 ## 从 MCP 市场安装
 
 [稳定版 v0.8.0 的 5 个模板和 4 份参考资料](docs/GUIDES.md) · [LobeHub 一键模拟体验](https://lobehub.com/mcp/lizhuofan-curry-henubci-mcp)

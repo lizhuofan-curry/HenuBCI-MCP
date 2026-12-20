@@ -14,7 +14,7 @@
 
 页面本身是无数据的 HTML，内置的 MCP 客户端向同站 `POST /mcp` 发送初始化和工具请求。FastMCP 使用无状态 Streamable HTTP 和 JSON 响应。只提供 `get_my_task_summary(section, offset)`。仅允许 todo、due、review，offset 为 0 至 10000 的整数，下一页使用返回的 nextOffset。
 
-服务只允许配置的 HTTPS 站点发起请求，每次仅向固定内网网站的 `GET /api/my/workbench` 转交当前请求的成员会话 Cookie，由网站鉴别成员和状态。协议工具只收到筛选后的数据，不接收学号、凭据、文件或服务器地址。容器没有数据库配置，无需本机控制中心。不要将此入口填入第三方 AI 客户端或导出 Cookie。第三方 OAuth 授权仍是[独立原型](../docs/REMOTE-AUTH.md)。
+服务只允许配置的 HTTPS 站点发起请求，每次仅向固定内网网站的 `GET /api/my/workbench` 转交当前请求的成员会话 Cookie，由网站鉴别成员和状态。协议工具只收到筛选后的数据，不接收学号、凭据、文件或服务器地址。容器没有数据库配置，无需本机控制中心。不要将此入口填入第三方 AI 客户端或导出 Cookie。Claude 的 [OAuth 服务](CLAUDE.md) 使用单独的 /ai/mcp 和独立容器。
 
 ## 部署
 
