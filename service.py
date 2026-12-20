@@ -12,6 +12,7 @@ import attachment_index
 import workflows
 import activity
 import planning
+from operations import TASK_TOOLS, dispatch_action
 import watchlist
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, validate_call
 
@@ -24,7 +25,7 @@ Clock = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 TaskBatch = Annotated[list[ID], Field(min_length=1,max_length=3)]
 Section = Literal["todo", "due", "review"]
 TOOLS = {}
-VERSION = "0.6.0"
+VERSION = "0.7.0.dev0"
 TextQuery = Annotated[str,Field(min_length=1,max_length=100)]
 DocLimit = Annotated[int,Field(ge=1,le=20)]
 DocOffset = Annotated[int,Field(ge=0,le=10485760)]
@@ -82,7 +83,8 @@ class Queries:
             return connection("offline", "服务连接失败，请检查网络后重试。")
         except (Problem, KeyError, ValueError, TypeError):
             return connection("unavailable", "暂时无法验证会话，请核对服务版本或稍后重试。")
-        return connection("connected", "已连接，可查询本人信息。")
+        return {**connection("connected", "已连接，可查询本人信息。"),
+                "taskProposals": bool(getattr(self, "task_proposals", False))}
 
     @tool
     def get_current_user(self) -> dict:
@@ -675,19 +677,24 @@ class Queries:
         return attachment_index.compare(self,left,right,ocr)
 
 
-def diagnostics(status, count=None):
+def diagnostics(status, count=None, proposals=False):
+    total = len(TOOLS) + (len(TASK_TOOLS) if proposals else 0)
     tips = []
     if status.get("version") and status["version"] != VERSION:
         tips.append("登录进程版本与 MCP 不一致，请先正常退出再重启登录程序。")
-    if count is not None and count!=len(TOOLS):
+    if proposals and status.get("connected") and not status.get("taskProposals"):
+        tips.append("登录进程未启用任务预览。请本人退出原登录，用 ./henubci.command login --tasks 重新登录。")
+    if count is not None and count!=total:
         tips.append("客户端工具数与本机不同，请重连 HenuBCI MCP 或刷新工具列表。")
     if not status.get("connected"):
         tips.append(status.get("message","请检查个人登录窗口。"))
-    return {"serverVersion":VERSION, "bridge":status,"registeredTools":len(TOOLS),
+    return {"serverVersion":VERSION, "bridge":status,"registeredTools":total,
             "clientToolCount":count, "ocrEngine":ocr_engine()[0], "advice":tips}
 
 def dispatch(queries, name, args):
     try:
+        if name in TASK_TOOLS and isinstance(args,dict):
+            return dispatch_action(queries, name, args)
         if name not in TOOLS or not isinstance(args,dict):
             raise Problem("不支持的工具或参数")
         return {"data":TOOLS[name](queries,**args)}

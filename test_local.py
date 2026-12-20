@@ -78,7 +78,7 @@ class Tests(unittest.TestCase):
         # Isolate the socket and scripts from any real login.
         import shutil
         with TemporaryDirectory(dir=ROOT) as tmp:
-            for f in ("server.py","connect.py","service.py","local_files.py","document_reader.py","attachment_index.py","workflows.py","tool_metrics.py","watchlist.py","activity.py","planning.py"):
+            for f in ("server.py","connect.py","service.py","local_files.py","document_reader.py","attachment_index.py","workflows.py","tool_metrics.py","watchlist.py","activity.py","planning.py","operations.py"):
                 shutil.copy(ROOT/f,tmp)
             with patch.dict(globals(),ROOT=Path(tmp)):
                 prev=os.getcwd()

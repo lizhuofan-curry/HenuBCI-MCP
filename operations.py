@@ -1,0 +1,220 @@
+"""Opt-in proposal tools. The only endpoint this module calls cannot confirm."""
+
+from datetime import datetime
+from typing import Annotated, Literal
+from uuid import uuid4
+import httpx
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, validate_call
+
+from local_files import Problem
+
+ID = Annotated[int, Field(strict=True, gt=0, le=9007199254740991)]
+Key = Annotated[
+    str,
+    Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"),
+]
+Targets = Annotated[list[ID], Field(max_length=200)]
+Files = Annotated[list[Key], Field(max_length=5)]
+Text = Annotated[str, Field(min_length=1, max_length=20000)]
+TASK_TOOLS = {}
+
+
+class Assignment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    member_id: ID
+    description: Text
+
+
+def task_tool(fn):
+    TASK_TOOLS[fn.__name__] = validate_call(fn)
+    return fn
+
+
+def send(q, method, **body):
+    try:
+        response = q.client.post(
+            "/api/mcp/tasks", json={"method": method, **body}, follow_redirects=False
+        )
+        if response.status_code == 401:
+            q._authorize(response)
+        if response.status_code != 200:
+            if response.headers.get("content-type", "").startswith("application/json"):
+                error = response.json()
+                raise Problem(
+                    f"{error.get('code', 'INVALID')}: {error.get('message', '操作未完成')}"
+                )
+            raise Problem("站点没有启用任务预览，未调用其他写接口。")
+        result = response.json()["data"]
+        if not isinstance(result, dict):
+            raise ValueError
+        return result
+    except (httpx.HTTPError, KeyError, ValueError) as exc:
+        if method == "prepare":
+            raise Problem(
+                f"预览结果未知，请用 get_operation_status 查询 {body['id']}，勿重新创建。"
+            ) from exc
+        raise Problem("无法核验站点响应，请稍后查询状态。") from exc
+
+
+def operation(q, method, key, **args):
+    data = send(q, method, id=key, **args)
+    if data.get("operationId") != key or data.get("state") not in (
+        "pending",
+        "declined",
+        "done",
+        "expired",
+    ):
+        raise Problem("返回的操作或状态不匹配，请核对。")
+    if data["state"] == "pending":
+        data["confirmationUrl"] = str(q.client.base_url.join("/mcp/confirm/" + key))
+        data["notice"] = (
+            "未执行。请本人在独立浏览器登录同一账号，核对编号、内容和影响后决定。不要向 AI 发送凭据。"
+        )
+    return data
+
+
+def prepare(q, key, **payload):
+    return operation(q, "prepare", key or str(uuid4()), input=payload)
+
+
+def targets(member_ids, group_ids, assignments):
+    result = dict(directIds=member_ids, groupIds=group_ids or [])
+    if assignments is not None:
+        result["personalAssignments"] = [
+            dict(studentId=a.member_id, description=a.description) for a in assignments
+        ]
+    return result
+
+
+class Actions:
+    @task_tool
+    def get_my_permissions(self) -> dict:
+        """查询本人可用的任务操作及确认要求。不能代替逐任务检查。"""
+        return send(self, "permissions")
+
+    @task_tool
+    def get_task_actions(self, task_id: ID) -> dict:
+        """查当前任务可提交、分配、验收、完成权限及本人可验收的最新版编号。先检查名单。"""
+        return send(self, "actions", taskId=task_id)
+
+    @task_tool
+    def prepare_create_task(
+        self,
+        title: Annotated[str, Field(min_length=1, max_length=120)],
+        description: Text,
+        member_ids: Targets,
+        deadline: str | None = None,
+        delivery: Literal["individual", "shared"] = "individual",
+        kind: Literal["assigned", "announcement"] = "assigned",
+        group_ids: Targets | None = None,
+        assignments: list[Assignment] | None = None,
+        file_ids: Files | None = None,
+        request_id: Key | None = None,
+    ) -> dict:
+        """预览新任务，不发布。使用已核实的内部成员编号和带时区的 ISO 截止时间。附件限本人已上传编号。"""
+        if deadline is not None and datetime.fromisoformat(deadline).tzinfo is None:
+            raise Problem("截止时间需带时区，例如 2027-01-05T20:00:00+08:00。")
+        task = dict(
+            title=title,
+            description=description,
+            deadline=deadline,
+            delivery=delivery,
+            kind=kind,
+            capacity=None,
+            fileIds=file_ids or [],
+            **targets(member_ids, group_ids, assignments),
+        )
+        return prepare(self, request_id, action="create", task=task)
+
+    @task_tool
+    def prepare_assign_task(
+        self,
+        task_id: ID,
+        member_ids: Targets,
+        group_ids: Targets,
+        assignments: list[Assignment] | None = None,
+        request_id: Key | None = None,
+    ) -> dict:
+        """发布者预览替换完整名单，非追加。先查 get_task_actions，保留不变的成员和小组。省略分工沿用保留者，空列表清除。"""
+        return prepare(
+            self,
+            request_id,
+            action="assign",
+            taskId=task_id,
+            targets=targets(member_ids, group_ids, assignments),
+        )
+
+    @task_tool
+    def prepare_submit_result(
+        self,
+        task_id: ID,
+        body: Annotated[str, Field(max_length=20000)] = "",
+        links: list[str] | None = None,
+        file_ids: Files | None = None,
+        request_id: Key | None = None,
+    ) -> dict:
+        """预览本人在当前轮的新成果版本。不提交，不读取本机路径。"""
+        return prepare(
+            self,
+            request_id,
+            action="submit",
+            taskId=task_id,
+            body=body,
+            links=links or [],
+            fileIds=file_ids or [],
+        )
+
+    @task_tool
+    def prepare_review_result(
+        self,
+        task_id: ID,
+        submission_id: ID,
+        decision: Literal["approve", "return"],
+        reason: Annotated[str, Field(max_length=2000)] = "",
+        request_id: Key | None = None,
+    ) -> dict:
+        """发布者预览通过或退回指定最新版。退回必填原因。提示是否会自动完成。"""
+        return prepare(
+            self,
+            request_id,
+            action="review",
+            taskId=task_id,
+            submissionId=submission_id,
+            decision=decision,
+            reason=reason,
+        )
+
+    @task_tool
+    def prepare_complete_task(self, task_id: ID, request_id: Key | None = None) -> dict:
+        """仅在明确要求手动完成时预览整轮结束。列出未提交人员，不代替验收。"""
+        return prepare(self, request_id, action="complete", taskId=task_id)
+
+    @task_tool
+    def prepare_attachment_upload(self) -> dict:
+        """给本人打开网站选取附件的入口。不会自动读取或上传文件，上传后使用网站返回的编号。"""
+        send(self, "permissions")
+        return {
+            "uploadUrl": str(self.client.base_url.join("/mcp/files")),
+            "notice": "请本人选择并确认上传，使用返回的附件编号生成预览。未关联附件需本人按需清理。",
+        }
+
+    @task_tool
+    def get_operation_preview(self, operation_id: Key) -> dict:
+        """在发起会话重新核对本人待确认内容。状态变化需重新预览。"""
+        return operation(self, "preview", operation_id)
+
+    @task_tool
+    def get_operation_status(self, operation_id: Key) -> dict:
+        """查询发起会话的操作回执。只有 done 表示已执行。超时先查询，不盲重试。"""
+        return operation(self, "status", operation_id)
+
+
+def dispatch_action(q, name, args):
+    if not getattr(q, "task_proposals", False):
+        return {
+            "error": "任务预览未开启。请本人在终端用 ./henubci.command login --tasks 明确开启。"
+        }
+    try:
+        return {"data": TASK_TOOLS[name](q, **args)}
+    except (ValidationError, ValueError, TypeError):
+        return {"error": "参数无效，检查内部编号、确认编号、时间和字段。"}

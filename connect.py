@@ -53,8 +53,11 @@ def login(client, username, password):
 class Handler(socketserver.StreamRequestHandler):
     def handle(self):
         self.connection.settimeout(20)
-        raw = self.rfile.readline(8192)
+        raw = self.rfile.readline(256 * 1024 + 1)
         if not raw:
+            return
+        if not raw.endswith(b"\n") or len(raw)>256*1024:
+            self.wfile.write(b'{"error":"Request too large"}\n')
             return
         req = json.loads(raw)
         result = dispatch(self.server.queries, req["name"], req["args"])
@@ -155,13 +158,15 @@ def bridge(queries):
 
 
 @contextmanager
-def session():
+def session(*, tasks=False):
     with exclusive_login():
         origin = trusted_origin(
             os.environ.get("HENUBCI_ORIGIN") or input("可信的 HenuBCI 服务地址（https://域名）：")
         )
         print("仅限本人。即将连接 " + origin + "。查询结果会提供给连接本机的 AI 客户端。")
         print("仅在信任本机同一系统账户下的程序、且数据允许提供给所选模型时继续。")
+        if tasks:
+            print("本次允许 AI 和终端向网站发送任务草稿，网站不会自动执行。仅本人通过独立浏览器确认后执行。")
         if input("输入 YES 同意登录，其他输入取消：").strip() != "YES":
             raise Problem("已取消登录。")
         username = input("本人学号：").strip()
@@ -176,6 +181,7 @@ def session():
         ) as client:
             try:
                 queries = login(client, username, getpass.getpass("HenuBCI 密码（不回显）："))
+                queries.task_proposals = tasks
                 with bridge(queries) as server:
                     print("本人身份已核验，保持此窗口开启。按 Ctrl+C 关闭并退出本次登录。")
                     yield server
@@ -190,7 +196,7 @@ def session():
 
 def main():
     prepare_terminal()
-    with session():
+    with session(tasks=sys.argv[1:]==["--tasks"]):
         threading.Event().wait()
 
 
