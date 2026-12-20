@@ -10,7 +10,7 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-from common import NAME, URL, asset_url, lobe_manifest, require, save_json, sha, stem, version
+from common import NAME, URL, asset_url, demo_args, lobe_manifest, require, save_json, sha, stem, version
 
 TEMPLATES = Path(__file__).resolve().parents[2]
 BASE = set(("server.py control_center.py henubci.py service.py console.py connect.py "
@@ -53,27 +53,44 @@ def archive(dest, files):
     return digest
 
 
-async def inspect_tools(root, ver, flag=None):
+async def collect(method, field):
+    items, cursor, seen = [], None, set()
+    while True:
+        page = await method(cursor=cursor)
+        items.extend(x.model_dump(mode="json", by_alias=True, exclude_none=True)
+                     for x in getattr(page, field))
+        cursor = page.nextCursor
+        if not cursor:
+            return items
+        require(cursor not in seen, "Repeated discovery cursor")
+        seen.add(cursor)
+
+
+async def inspect_tools(root, ver, flag=None, args=None):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
-    params = StdioServerParameters(command=sys.executable,
-                                   args=[str(root / "server.py")] + ([flag] if flag else []))
-    async with asyncio.timeout(90), stdio_client(params) as (r, w), ClientSession(r, w) as client:
+    if args:
+        params = StdioServerParameters(command="uvx", args=args, cwd=str(root))
+    else:
+        params = StdioServerParameters(command=sys.executable,
+                                       args=[str(root / "server.py")] + ([flag] if flag else []))
+    async with asyncio.timeout(180), stdio_client(params) as (r, w), ClientSession(r, w) as client:
         await client.initialize()
-        tools = []
-        cursor = None
-        while True:
-            page = await client.list_tools(cursor=cursor)
-            tools.extend(t.model_dump(mode="json", by_alias=True, exclude_none=True) for t in page.tools)
-            cursor = page.nextCursor
-            if not cursor:
-                break
+        tools = await collect(client.list_tools, "tools")
+        prompts = await collect(client.list_prompts, "prompts")
+        resources = await collect(client.list_resources, "resources")
+        for prompt in prompts:
+            require((await client.get_prompt(prompt["name"])).messages, "Empty prompt")
+        for resource in resources:
+            require((await client.read_resource(resource["uri"])).contents, "Empty guide")
+        resources = [{k: res[k] for k in ("name", "uri", "mimeType")} for res in resources]
         result = await client.call_tool("diagnose_connection", {})
         require(not result.isError and result.structuredContent["result"]["serverVersion"] == ver,
                 "service.VERSION and release disagree")
         if flag == "--demo":
-            require(not (await client.call_tool("get_daily_briefing", {})).isError, "Demo failed")
-        return tools
+            demo = await client.call_tool("get_daily_briefing", {})
+            require(not demo.isError and demo.structuredContent["source"] == "模拟数据", "Demo failed")
+        return tools, prompts, resources
 
 
 def build(root, out, ver):
@@ -83,7 +100,7 @@ def build(root, out, ver):
     app, extras = source_files(root)
     out.mkdir(parents=True, exist_ok=True)
     prefix = stem(ver)
-    archive(out / (prefix + ".zip"), {f"{prefix}/{k}": v for k, v in (app | extras).items()})
+    zip_digest = archive(out / (prefix + ".zip"), {f"{prefix}/{k}": v for k, v in (app | extras).items()})
     manifest = json.loads((TEMPLATES / "packaging/mcpb/manifest.json").read_text())
     homepage = f"{URL}/releases/tag/v{ver}"
     manifest.update(version=ver, homepage=homepage)
@@ -100,19 +117,26 @@ def build(root, out, ver):
             z.extractall(tmp)
         def probe(flag=None):
             return asyncio.run(inspect_tools(Path(tmp), ver, flag))
-        tools = probe()
+        tools, prompts, resources = probe()
         demo, tasks = probe("--demo"), probe("--tasks")
         names = {t["name"] for t in tools}
-        require(names == {t["name"] for t in demo} and names < {t["name"] for t in tasks},
+        require(names == {t["name"] for t in demo[0]} and names < {t["name"] for t in tasks[0]},
                 "Unexpected tool modes")
-    save_json(out / "lhm.plugin.json", lobe_manifest(ver, tools))
+        require(demo[1:] == tasks[1:] == (prompts, resources), "Mode-specific public guides")
+    if version(ver) >= (0, 8, 0):
+        args = demo_args(ver, zip_digest)
+        args[args.index("--from") + 1] = f"henubci-mcp@{(out / (prefix + '.zip')).as_uri()}#sha256={zip_digest}"
+        with tempfile.TemporaryDirectory() as clean:
+            actual = asyncio.run(inspect_tools(Path(clean), ver, "--demo", args))
+            require(actual == demo, "Automatic installation differs from source demo")
+    save_json(out / "lhm.plugin.json", lobe_manifest(ver, tools, prompts, resources, zip_digest))
     record = json.loads((TEMPLATES / "server.json").read_text())
     require(record["name"] == NAME and record["repository"]["url"] == URL, "Wrong Registry namespace")
     record.update(version=ver, websiteUrl=homepage)
     record["packages"] = [{"registryType": "mcpb", "identifier": asset_url(ver, bundle.name),
                            "fileSha256": digest, "transport": {"type": "stdio"}}]
     save_json(out / "server.json", record)
-    print(f"v{ver} · {len(tools)} default · {len(tasks)} task mode · {digest}")
+    print(f"v{ver} · {len(tools)} default · {len(tasks[0])} task mode · {len(prompts)} prompts · {len(resources)} resources · {digest}")
 
 
 if __name__ == "__main__":
