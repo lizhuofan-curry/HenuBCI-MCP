@@ -251,8 +251,8 @@ wheels = [
 
 [[package]]
 name = "henubci-mcp"
-version = "0.7.1"
-source = { virtual = "." }
+version = "0.8.0"
+source = { editable = "." }
 dependencies = [
     { name = "defusedxml" },
     { name = "httpx" },
@@ -270,7 +270,7 @@ desktop = [
 requires-dist = [
     { name = "defusedxml", specifier = ">=0.7" },
     { name = "httpx", specifier = ">=0.28,<1" },
-    { name = "mcp", specifier = ">=1.12,<2" },
+    { name = "mcp", specifier = ">=1.30,<2" },
     { name = "pillow", specifier = ">=11" },
     { name = "pypdfium2", specifier = ">=4.30,<6" },
     { name = "pyside6-essentials", marker = "extra == 'desktop'", specifier = ">=6.8,<7" },

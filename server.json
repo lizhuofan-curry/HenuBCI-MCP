@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.lizhuofan-curry/henubci-mcp",
+  "title": "HenuBCI MCP",
+  "description": "Local HenuBCI schedules, tasks, reports and attachments via stdio. Requires uv on macOS or Linux.",
+  "version": "0.7.1",
+  "repository": {
+    "url": "https://github.com/lizhuofan-curry/HenuBCI-MCP",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.7.1",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.7.1/HenuBCI-MCP-v0.7.1.mcpb",
+      "fileSha256": "537f3256001844d558a69fae7c9e42a60a0c4a9a8b43b2d9f6fae47ecc70d579",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

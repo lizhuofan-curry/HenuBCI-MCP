@@ -10,8 +10,8 @@
 
 ```toml
 [mcp_servers.henubci_local]
-command = "/absolute/path/HenuBCI-MCP-v0.7.1/.venv/bin/python"
-args = ["/absolute/path/HenuBCI-MCP-v0.7.1/server.py", "--tasks"]
+command = "/absolute/path/HenuBCI-MCP-v0.8.0/.venv/bin/python"
+args = ["/absolute/path/HenuBCI-MCP-v0.8.0/server.py", "--tasks"]
 ```
 
 ### 从草稿到回执

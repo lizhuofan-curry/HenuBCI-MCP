@@ -18,12 +18,12 @@
 
 ## 🚀 先用模拟数据跑通
 
-下载[首页](../README.md)的 ZIP 和同名校验文件，放在同一目录。安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，在下载目录依次执行。Linux 将第一行换成 `sha256sum -c HenuBCI-MCP-v0.7.1.zip.sha256`。校验通过后再解压。已经克隆仓库的用户可在项目根目录从 `chmod` 开始。
+下载[首页](../README.md)的 ZIP 和同名校验文件，放在同一目录。安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，在下载目录依次执行。Linux 将第一行换成 `sha256sum -c HenuBCI-MCP-v0.8.0.zip.sha256`。校验通过后再解压。已经克隆仓库的用户可在项目根目录从 `chmod` 开始。
 
 ```bash
-shasum -a 256 -c HenuBCI-MCP-v0.7.1.zip.sha256
-unzip HenuBCI-MCP-v0.7.1.zip
-cd HenuBCI-MCP-v0.7.1
+shasum -a 256 -c HenuBCI-MCP-v0.8.0.zip.sha256
+unzip HenuBCI-MCP-v0.8.0.zip
+cd HenuBCI-MCP-v0.8.0
 chmod 700 .
 uv sync --locked --python 3.12
 .venv/bin/python control_center.py --demo
@@ -41,8 +41,8 @@ uv sync --locked --python 3.12
 
 ```toml
 [mcp_servers.henubci_local]
-command = "/absolute/path/HenuBCI-MCP-v0.7.1/.venv/bin/python"
-args = ["/absolute/path/HenuBCI-MCP-v0.7.1/server.py", "--demo"]
+command = "/absolute/path/HenuBCI-MCP-v0.8.0/.venv/bin/python"
+args = ["/absolute/path/HenuBCI-MCP-v0.8.0/server.py", "--demo"]
 ```
 
 <details>
@@ -54,8 +54,8 @@ args = ["/absolute/path/HenuBCI-MCP-v0.7.1/server.py", "--demo"]
 {
   "mcpServers": {
     "henubci_local": {
-      "command": "/absolute/path/HenuBCI-MCP-v0.7.1/.venv/bin/python",
-      "args": ["/absolute/path/HenuBCI-MCP-v0.7.1/server.py", "--demo"]
+      "command": "/absolute/path/HenuBCI-MCP-v0.8.0/.venv/bin/python",
+      "args": ["/absolute/path/HenuBCI-MCP-v0.8.0/server.py", "--demo"]
     }
   }
 }
@@ -100,7 +100,7 @@ args = ["/absolute/path/HenuBCI-MCP-v0.7.1/server.py", "--demo"]
 
 1. 在项目目录运行 `.venv/bin/python control_center.py`，或在 Mac 双击 **控制中心.command**。按 `1`，输入可信站点地址，核对后输入 `YES`，按提示登录。密码不回显。请保持这个终端开启。
 2. **仅用终端**时，直接按 `w`、`b` 或 `8`。也可在同一目录另开终端，运行 `.venv/bin/python console.py`。只在终端查询无需大模型。
-3. **使用 AI** 时，从客户端配置的 `args` 中移除 `"--demo"` 及前面的逗号，保留同一目录的 `server.py`，重新连接客户端。先让 AI 调用 `diagnose_connection`，核对服务与登录程序均为 0.7.1。未限制工具时应发现 43 项。
+3. **使用 AI** 时，从客户端配置的 `args` 中移除 `"--demo"` 及前面的逗号，保留同一目录的 `server.py`，重新连接客户端。先让 AI 调用 `diagnose_connection`，核对服务与登录程序均为 0.8.0。未限制工具时应发现 43 项。
 4. 用完在持有登录的窗口按 `7` 或 `0`。也可用 `.venv/bin/python connect.py` 或 Mac 的 `登录.command` 单独管理登录，在该窗口按 Ctrl+C 退出。其他窗口复用连接即可。
 
 <details>
@@ -245,7 +245,7 @@ MCP 和浏览器各自登录。建议先问「确认我的连接，列出这个�
 
 ## 📦 从 v0.6.0 升级与回退
 
-1. 保留旧目录、虚拟环境和客户端配置，按[快速开始](#demo)校验并解压到独立目录。旧版更新器仅识别平铺目录，升级至 v0.7.1 请手动下载校验并解压。需要 OCR 或图形组件时请在新目录重新启用。
+1. 保留旧目录、虚拟环境和客户端配置，按[快速开始](#demo)校验并解压到独立目录。旧版更新器仅识别平铺目录，升级至 v0.8.0 请手动下载校验并解压。需要 OCR 或图形组件时请在新目录重新启用。
 2. 退出旧登录，按[本人登录](#account)在新版登录。同步切换客户端的 Python 和 `server.py` 路径。如果设置了工具白名单，按需加入[任务工具](TASKS.md)。重新连接后运行 `.venv/bin/python console.py --diagnose` 检查版本。
 3. 回退时正常退出新版登录，恢复旧版路径和白名单，再登录旧版、重启客户端。各安装目录的关注、变化基线和已下载原件独立保留，不会自动迁移。
 

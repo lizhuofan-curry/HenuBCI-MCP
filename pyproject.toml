@@ -1,8 +1,20 @@
 [project]
 name = "henubci-mcp"
-version = "0.7.1"
+version = "0.8.0"
 requires-python = ">=3.11"
-dependencies = ["mcp>=1.12,<2","httpx>=0.28,<1","pypdfium2>=4.30,<6","pillow>=11","defusedxml>=0.7"]
+dependencies = ["mcp>=1.30,<2","httpx>=0.28,<1","pypdfium2>=4.30,<6","pillow>=11","defusedxml>=0.7"]
 
 [project.optional-dependencies]
 desktop = ["PySide6-Essentials>=6.8,<7"]
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project.scripts]
+henubci-mcp = "henubci_mcp.demo_cli:main"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["server.py", "connect.py", "service.py", "examples", "henubci_mcp"]
+include = ["*.py", "**/*.py"]
+exclude = ["**/__pycache__"]

@@ -138,6 +138,8 @@ def make_server(demo=False, tasks=False):
 
     for name in [*TOOLS, *(TASK_TOOLS if tasks else ())]:
         register(name)
+    from henubci_mcp.guides import register_guides
+    register_guides(mcp)
     return mcp
 
 
