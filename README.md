@@ -8,6 +8,7 @@
 [![GitHub Release](https://img.shields.io/github/v/release/lizhuofan-curry/HenuBCI-MCP?label=Release&color=156f61)](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-356dba)
 ![stdio](https://img.shields.io/badge/MCP-stdio-454b59)
+[![MCP Badge](https://lobehub.com/badge/mcp/lizhuofan-curry-henubci-mcp)](https://lobehub.com/mcp/lizhuofan-curry-henubci-mcp)
 
 [📦 稳定版 v0.7.1](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.7.1) · [🧪 v0.9.0-rc.1 预发布](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.9.0-rc.1) · [安装与回退](docs/USAGE.md#upgrade)
 
@@ -16,6 +17,18 @@
 **macOS / Linux · Python 3.11+ · 本机 stdio**　默认 43 项基础工具，任务模式共 83 项。
 
 [个人业务、组合操作与终端示例](docs/BUSINESS.md) · [网站能力对照](docs/CAPABILITIES.md) · [远程身份核验与限制](docs/REMOTE-AUTH.md)
+
+## 从 MCP 市场安装
+
+请以 [v0.7.1 稳定版](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.7.1) 为准。市场条目可能滞后。每位使用者在自己的 Mac 或 Linux 电脑上安装，本地运行，不提供公共远程地址。
+
+| v0.7.1 使用方式 | 控制中心 | 客户端启动参数 |
+| --- | --- | --- |
+| 离线体验 | 无需登录 | `server.py --demo`，仅模拟数据 |
+| 本人查询 | 在同一安装目录登录并保持开启 | `server.py`，43 项基础工具 |
+| 任务预览 | 用 `--tasks` 启动并登录 | `server.py --tasks`，共 54 项，网站确认后查回执 |
+
+客户端命令使用安装目录下 `.venv/bin/python` 的绝对路径，参数中的 `server.py` 也要使用绝对路径。登录仅在本机控制中心完成。请勿把密码或 Cookie 写入客户端配置。下文介绍候选版的新增能力。
 
 ## 🤖 在 AI 客户端里使用
 
