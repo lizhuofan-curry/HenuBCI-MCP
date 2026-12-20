@@ -21,6 +21,8 @@ class TestOperations(unittest.TestCase):
                 return httpx.Response(
                     200, json={"data": {"operationId": body["id"], "state": "pending"}}
                 )
+            if body["method"] == "actions":
+                return httpx.Response(200, json={"data": getattr(self, "rights", {})})
             return httpx.Response(200, json={"data": {"canCreate": True}})
 
         self.client = httpx.Client(
@@ -39,7 +41,7 @@ class TestOperations(unittest.TestCase):
 
     def test_discovery(self):
         tools = make_server(tasks=True)._tool_manager.list_tools()
-        self.assertEqual(len(tools), 53)
+        self.assertEqual(len(tools), 54)
         self.assertTrue(set(TASK_TOOLS) <= set(t.name for t in tools))
         for t in tools:
             self.assertFalse(t.name.startswith(("confirm", "execute", "delete")))
@@ -142,8 +144,37 @@ class TestOperations(unittest.TestCase):
                 status = self.q.get_connection_status()
                 self.assertEqual(status["taskProposals"], enabled)
                 self.assertEqual(
-                    bool(diagnostics(status, 53, True)["advice"]), not enabled
+                    bool(diagnostics(status, 54, True)["advice"]), not enabled
                 )
+
+    def test_reopen(self):
+        self.q.task_proposals = True
+        op = "prepare_reopen_task"
+        key = str(uuid4())
+        args = dict(task_id=7, deadline=None, request_id=key)
+        for self.rights in [{}, {"canReopen": False}]:
+            self.assertIn("error", dispatch(self.q, op, args))
+        self.assertEqual([r["method"] for r in self.requests], ["actions", "actions"])
+        self.rights = {"canReopen": True}
+        self.assertEqual(dispatch(self.q, op, args)["data"]["state"], "pending")
+        self.assertEqual(self.requests[-1], dict(method="prepare", id=key, input=dict(
+            action="reopen", taskId=7, deadline=None, claimsOpen=False)))
+        self.requests.clear()
+        for invalid in [dict(task_id=7), dict(args, deadline="2027-03-01"),
+                        dict(args, claims_open="true"), dict(args, confirm=True)]:
+            self.assertIn("error", dispatch(self.q, op, invalid))
+        self.assertEqual(self.requests, [])
+
+    def test_reopen_cli(self):
+        from unittest.mock import patch
+        from henubci import main
+        with patch("henubci.call_local", return_value={"data": {}}) as call, patch("builtins.print"):
+            main(["reopen", "7", "--no-deadline"])
+            call.assert_called_once_with("prepare_reopen_task", dict(
+                task_id=7, deadline=None, claims_open=False))
+            main(["reopen", "7", "--deadline", "2027-03-01 18:00", "--claims-open"])
+            self.assertEqual(call.call_args.args[1], dict(
+                task_id=7, deadline="2027-03-01T18:00:00+08:00", claims_open=True))
 
     def test_terminal(self):
         cmd, args = parse(

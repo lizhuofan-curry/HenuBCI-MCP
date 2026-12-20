@@ -1,6 +1,6 @@
 <div align="center">
 
-# HenuBCI MCP · v0.7.0
+# HenuBCI MCP · v0.7.1
 
 **在 AI 客户端或终端准备任务操作，由本人在网站逐项确认。**
 
@@ -9,11 +9,11 @@
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-356dba)
 ![stdio](https://img.shields.io/badge/MCP-stdio-454b59)
 
-[📦 下载 v0.7.0 源码包](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.7.0/HenuBCI-MCP-v0.7.0.zip) · [SHA-256 校验文件](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.7.0/HenuBCI-MCP-v0.7.0.zip.sha256) · [发布说明](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.7.0)
+[📦 下载 v0.7.1 源码包](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.7.1/HenuBCI-MCP-v0.7.1.zip) · [SHA-256 校验文件](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.7.1/HenuBCI-MCP-v0.7.1.zip.sha256) · [发布说明](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.7.1)
 
 </div>
 
-**macOS / Linux · Python 3.11+ · 本机 stdio**　默认 43 项基础工具，任务模式共 53 项。
+**macOS / Linux · Python 3.11+ · 本机 stdio**　默认 43 项基础工具，任务模式共 54 项。
 
 ## 🤖 在 AI 客户端里使用
 
@@ -23,16 +23,19 @@
 | 布置与分配 | 核对我选的两位成员，让他们分别整理记录和复核，生成明天 18 点截止的任务预览。 |
 | 提交成果 | 把我刚上传的附件和这段说明放入本轮提交预览，告诉我将提交第几版。 |
 | 验收与完成 | 列出我能验收的最新成果，检查通过后是否会自动完成。 |
+| 重新开启 | 先核对我能否重开任务，预览新一轮执行名单、分工和截止时间，告诉我会通知几人。 |
 | 跟进变化 | 搜索我指定的任务附件，标出来源和页码，再汇总本周提交与验收情况。 |
+
+**🔄 从 v0.7.0 升级**　将客户端和登录程序一起切到新目录。使用工具白名单时加入 `prepare_reopen_task`。站点需支持 `canReopen`。重开保留原轮历史，由本人确认后开启新一轮。[查看重开步骤和支持范围](docs/TASKS.md#reopen)
 
 ## 🚀 第一次使用
 
 下载上方 ZIP 和校验文件，安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)。macOS 在下载目录执行以下命令，Linux 将第一行的 `shasum -a 256` 换成 `sha256sum`。校验成功后再解压到新目录。
 
 ```sh
-shasum -a 256 -c HenuBCI-MCP-v0.7.0.zip.sha256
-unzip HenuBCI-MCP-v0.7.0.zip
-cd HenuBCI-MCP-v0.7.0
+shasum -a 256 -c HenuBCI-MCP-v0.7.1.zip.sha256
+unzip HenuBCI-MCP-v0.7.1.zip
+cd HenuBCI-MCP-v0.7.1
 chmod 700 .
 uv sync --locked --python 3.12
 .venv/bin/python control_center.py --demo

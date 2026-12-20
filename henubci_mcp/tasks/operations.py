@@ -94,7 +94,7 @@ class Actions:
 
     @task_tool
     def get_task_actions(self, task_id: ID) -> dict:
-        """查当前任务可提交、分配、验收、完成权限及本人可验收的最新版编号。先检查名单。"""
+        """查当前任务可提交、分配、验收、完成和重开权限及本人可验收的最新版编号。先检查名单。"""
         return send(self, "actions", taskId=task_id)
 
     @task_tool
@@ -188,6 +188,27 @@ class Actions:
     def prepare_complete_task(self, task_id: ID, request_id: Key | None = None) -> dict:
         """仅在明确要求手动完成时预览整轮结束。列出未提交人员，不代替验收。"""
         return prepare(self, request_id, action="complete", taskId=task_id)
+
+    @task_tool
+    def prepare_reopen_task(
+        self,
+        task_id: ID,
+        deadline: str | None,
+        claims_open: Annotated[bool, Field(strict=True)] = False,
+        request_id: Key | None = None,
+    ) -> dict:
+        """仅发布者可预览重开已撤销或已完成的任务。先查 canReopen。截止时间用带时区的 ISO 时间，无截止传 null。仅公告可显式恢复领取。原轮历史保留，新一轮需重新提交验收。"""
+        if deadline is not None and datetime.fromisoformat(deadline).tzinfo is None:
+            raise Problem("截止时间需带时区，无截止时间请传 null。")
+        actions = send(self, "actions", taskId=task_id)
+        if "canReopen" not in actions:
+            raise Problem("此站点尚未支持 MCP 重开，请使用网站任务详情。")
+        if actions.get("canReopen") is not True:
+            raise Problem("仅发布者可重开已撤销或已完成的任务。")
+        return prepare(
+            self, request_id, action="reopen", taskId=task_id,
+            deadline=deadline, claimsOpen=claims_open,
+        )
 
     @task_tool
     def prepare_attachment_upload(self) -> dict:
