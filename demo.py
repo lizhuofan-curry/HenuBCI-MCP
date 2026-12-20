@@ -25,11 +25,14 @@ def respond(req):
     elif path=="/api/availability/query":
         selected=monday+timedelta(days=7*(body.get("week",1)-1)+body["weekday"]-1)
         data=dict(semester=dict(id=3,startDate=str(monday),endDate=str(monday+timedelta(days=139)),weekCount=20),
-            periods=[dict(periodNo=1,startTime="08:00",endTime="08:45")],
-            days=[dict(date=str(selected),ranges=[dict(startTime="14:00",endTime="15:30",durationMinutes=90)]
+            members=[dict(id=i,studentNo="PRIVATE") for i in body["studentIds"]],
+            periods=[dict(periodNo=1,startTime="08:00",endTime="08:45"),
+                     dict(periodNo=2,startTime="14:00",endTime="14:45"),
+                     dict(periodNo=3,startTime="14:55",endTime="15:40")],
+            days=[dict(date=str(selected),ranges=[dict(startPeriod=2,endPeriod=3,startTime="14:00",endTime="15:40",durationMinutes=90)]
                       if body.get("minimumMinutes",0)<=90 else [])])
     elif path=="/api/students/1/schedule":
-        data=dict(courses=[dict(name="示例课程",location="示例教室",weekday=day.isoweekday(),
+        data=dict(member=dict(id=1),courses=[dict(semesterId=3,name="示例课程",location="示例教室",weekday=day.isoweekday(),
                                startPeriod=1,endPeriod=1,weeks=[1])])
     elif path=="/api/tasks/search":
         item = dict(id=7,title="模拟周报",publisher="模拟老师",status="active",roundId=8,
@@ -82,8 +85,11 @@ def respond(req):
         data=dict(day=str(day),courses=1,todo=1,due=0,review=0,
                   rows=rows if section=="todo" and params["offset"]=="0" else
                   [dict(title="示例课程",start="08:00",finish="08:45")] if section=="courses" else [])
-    elif path=="/api/students/1/work":
-        data=dict(records=[dict(id=5,title="模拟工作",status="active",description="PRIVATE")])
+    elif path in ("/api/students/1/work","/api/my/work/5"):
+        record=dict(id=5,studentId=1,title="模拟工作",status="active",description="核对实验表格，整理本周进度。",
+                    revision=2,createdAt=f"{monday}T00:00:00+08:00",updatedAt=f"{day}T00:00:00+08:00",
+                    completedAt=None,secret="PRIVATE")
+        data=dict(records=[record],nextCursor=None) if path.endswith("1/work") else record
     elif path=="/api/notifications/search":
         msg = dict(id=4,taskId=7,title="模拟周报",createdAt="2026-01-02T01:00:00Z")
         msg.update(dict(total=1,unread=1) if body.get("grouped") else

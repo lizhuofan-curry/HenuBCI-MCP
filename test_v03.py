@@ -25,7 +25,7 @@ class V03Tests(TestCase):
 
     def test_diagnostic_versions(self):
         data = self.q.diagnose_connection(8)
-        self.assertEqual(data["registeredTools"],36)
+        self.assertEqual(data["registeredTools"],43)
         self.assertEqual(len(data["advice"]),1)
         self.assertNotIn("模拟成员",str(data))
         self.assertFalse(self.q.diagnose_connection(len(TOOLS))["advice"])

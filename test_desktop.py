@@ -102,3 +102,18 @@ class DesktopTests(unittest.TestCase):
             self.wait(w)
             self.assertFalse(w.connected)
             self.assertFalse(Path(".personal.sock").exists())
+
+    def test_planning_tools(self):
+        from PySide6.QtWidgets import QComboBox, QPushButton, QPlainTextEdit
+        w = self.create(True)
+        w.nav["planning"].click()
+        self.assertFalse(w.nav["planning"].icon().isNull())
+        selector = w.findChild(QComboBox)
+        self.assertEqual(selector.count(),7)
+        submit = next(b for b in w.findChildren(QPushButton) if b.text()=="查询")
+        output = w.findChild(QPlainTextEdit)
+        for i, phrase in enumerate(["示例课程","未设截止日期","工作日优先","任务","修订 2","模拟工作","周报草稿"]):
+            selector.setCurrentIndex(i)
+            submit.click()
+            self.wait(w)
+            self.assertIn(phrase,output.toPlainText())

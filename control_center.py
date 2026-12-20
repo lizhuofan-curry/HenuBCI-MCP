@@ -199,6 +199,19 @@ class Center:
             for tool, n, success, ms in rows:
                 if tool in TOOLS:
                     print(f"{tool:28} {n:5} {success:6.1f}% {ms:9.1f}")
+        elif choice == "w":
+            print(tag("📑", "个人周报草稿"), "【模拟数据】" if self.demo else "【本人】")
+            args = {"task_ids": [7]} if self.demo else {}
+            if not self.demo:
+                if raw := input("周内日期 YYYY-MM-DD（留空本周）：").strip():
+                    args["day"] = raw
+                if ids := input("任务编号（最多3项，空格分隔，留空仅工作记录）：").split():
+                    args["task_ids"] = list(map(int, ids))
+            data = self.call("get_weekly_activity", **args)
+            print("".join(c for c in data["draft"] if c.isprintable() or c == "\n"))
+            print(data["scope"])
+            if data["remaining"]:
+                print("还有未读数据，请使用个人周报工具核对 remaining。")
         elif choice == "b":
             from watchlist import report_rows, names
 
@@ -297,7 +310,7 @@ def main():
                             f"  {row * 3 + col} {tag(*entry)}"
                             for col, entry in enumerate(entries, 1)
                         ))
-                    print("  b", tag("📅", "今日简报"))
+                    print("  b", tag("📅", "今日简报"), "            w", tag("📑", "个人周报草稿"))
                     print("  0", tag("🚪", "关闭控制中心（同时退出本窗口的登录）"))
                     choice = input("请选择：").strip()
                 if choice == "0":
