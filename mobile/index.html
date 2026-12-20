@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#103d38">
+<title>我的任务 · HenuBCI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f5;color:#18362f;font:16px/1.5 system-ui,"PingFang SC",sans-serif}
+main,header{width:min(100%,680px);margin:auto;padding:0 20px}a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+.top{background:linear-gradient(122deg,#103b38,#14564d);color:#fff}
+header{padding-top:max(24px,env(safe-area-inset-top));padding-bottom:66px}
+.row,.brand,nav,.page{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand{font-weight:650;letter-spacing:.4px}.logo{color:#b4edc7}.home{font-size:14px;color:#d5eae3;line-height:44px}
+h1{margin:22px 0 2px;font-size:31px;letter-spacing:1px}#date{font-size:13px;color:#c1ddd6}
+#refresh{border:1px solid #ffffff55;border-radius:24px;display:flex;align-items:center;gap:6px;padding:10px 15px;margin-top:20px;font-size:14px}
+main{margin-top:-42px;padding-bottom:max(40px,env(safe-area-inset-bottom))}
+nav{padding:6px;background:white;border-radius:18px;box-shadow:0 5px 22px #1939300d;gap:3px}
+nav button{display:flex;flex-direction:column;align-items:center;flex:1;padding:9px 0 10px;border-radius:13px;color:#526a64;font-size:13px}
+b{font-size:25px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums}
+nav button[aria-pressed=true]{background:#dff3e7;color:#0b5b48}
+h2{font-size:18px;margin:26px 0 13px}#time{font-size:12px;color:#57726b;margin-top:13px}
+article{padding:16px 17px;margin-bottom:11px;border:1px solid #e1e9e5;border-radius:15px;background:white}
+h3{font-size:16px;font-weight:600;margin:9px 0 8px;overflow-wrap:anywhere;white-space:pre-wrap}
+.meta,.due{font-size:13px;color:#5b736c}.tag{background:#eef5f0;color:#26604e;font-size:12px;padding:3px 9px;border-radius:6px}
+.late{color:#a53d25}.late.tag{background:#fff0e9}
+#status{text-align:center;color:#48665e;padding:26px 12px;white-space:pre-line}#login{display:block;width:fit-content;margin:0 auto;background:#11604f;color:white;border-radius:12px;padding:13px 24px;font-weight:600}
+.page{margin-top:16px;font-size:14px}.page button{padding:12px 17px;background:white;border:1px solid #dce6e0;border-radius:12px}
+button:disabled{opacity:.5;cursor:default}footer{font-size:12px;color:#60766e;text-align:center;margin-top:32px}
+[hidden]{display:none!important}button:focus-visible,a:focus-visible{outline:3px solid #e5af46}
+</style>
+<div class="top"><header>
+<div class="row"><div class="brand"><svg class="logo" aria-hidden="true" width="26" height="26" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="24" height="24" rx="7"/><path d="m8 14 4 4 8-9"/></svg>HenuBCI</div><a class="home" href="/dashboard">工作台 ↗</a></div>
+<div class="row"><div><h1>我的任务</h1><div id="date"></div></div>
+<button id="refresh"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M17 8A7.4 7.4 0 1 0 17 13M17 3V8H12"/></svg>刷新</button></div>
+</header></div>
+<main>
+<nav aria-label="任务分类">
+<button data-tab="todo" aria-pressed="true"><b>–</b>待交</button>
+<button data-tab="due" aria-pressed="false"><b>–</b>24 小时内</button>
+<button data-tab="review" aria-pressed="false"><b>–</b>待验收</button>
+</nav>
+<div class="row"><h2 id="label">待交任务</h2><span id="time"></span></div>
+<div id="status" role="status">正在查询…</div>
+<a id="login" href="/login?next=%2Fmy-tasks" hidden>登录 HenuBCI</a>
+<section id="list" aria-labelledby="label"></section>
+<div class="page" id="pages" hidden><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div>
+<footer>仅本人可查 · 只读 · 北京时间</footer>
+<noscript>请在浏览器中开启 JavaScript 后刷新。</noscript>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), tabs=[...document.querySelectorAll("[data-tab]")];
+const labels={todo:"待交任务",due:"24 小时内截止",review:"待我验收"};
+const format=(date,options)=>new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",...options}).format(date);
+const clock={hour:"2-digit",minute:"2-digit",hourCycle:"h23"};
+let section="todo", offset=0, next=null, seq=0, pending, ready=false;
+function clear(){
+  $("list").replaceChildren(); $("time").textContent="";
+  $("login").hidden=$("pages").hidden=true;
+  for(const t of tabs)t.querySelector("b").textContent="–";
+}
+async function rpc(method,params){
+  const msg={jsonrpc:"2.0",method,params};
+  if(!method.startsWith("notifications/"))msg.id=++seq;
+  const res=await fetch("/mcp",{method:"POST",credentials:"same-origin",redirect:"error",
+    headers:{"Content-Type":"application/json","Accept":"application/json, text/event-stream",
+      "MCP-Protocol-Version":"2025-11-25"},body:JSON.stringify(msg),signal:pending.signal});
+  if(!res.ok)throw Error(String(res.status));
+  if(msg.id===undefined)return;
+  const data=await res.json();
+  if(data.id!==msg.id||!data.result||data.result.isError)throw Error("rpc");
+  return data.result;
+}
+function node(parent,tag,cls,text){
+  const el=document.createElement(tag);el.className=cls;el.textContent=text;parent.append(el);return el;
+}
+function render(data){
+  offset=data.offset;next=data.nextOffset;
+  for(const t of tabs)t.querySelector("b").textContent=data.counts[t.dataset.tab];
+  $("time").textContent=format(new Date(),clock)+" 更新";
+  $("status").hidden=!!data.tasks.length;
+  $("status").textContent=data.tasks.length?"":"目前没有"+labels[section]+"。";
+  for(const item of data.tasks){
+    const card=node($("list"),"article","",""),line=node(card,"div","row meta","");
+    node(line,"span","","任务 #"+item.id);
+    const late=item.late&&section!=="review";
+    node(line,"span","tag"+(late?" late":""),section==="review"?"待验收":item.returned?"需修改":late?"已逾期":"待提交");
+    node(card,"h3","",item.title);
+    const date=item.deadline?format(new Date(item.deadline),{year:"numeric",month:"2-digit",day:"2-digit",...clock}):"";
+    node(card,"div","due"+(late?" late":""),date?(late?"已逾期 · ":"截止 ")+date:"未设置截止时间");
+  }
+  $("pages").hidden=offset===0&&next===null;
+  $("prev").disabled=offset===0;$("next").disabled=next===null;
+  $("page").textContent="第 "+(offset/20+1)+" 页";
+}
+async function load(start=0){
+  if(pending)pending.abort();
+  const current=pending=new AbortController();
+  const timer=setTimeout(()=>current.abort(),30000);
+  clear();$("status").hidden=false;$("status").textContent="正在查询…";
+  $("date").textContent=format(new Date(),{month:"long",day:"numeric",weekday:"long"});
+  $("label").textContent=labels[section];
+  for(const tab of tabs)tab.setAttribute("aria-pressed",String(tab.dataset.tab===section));
+  try{
+    if(!ready){
+      await rpc("initialize",{protocolVersion:"2025-11-25",capabilities:{},clientInfo:{name:"HenuBCI Mobile",version:"1.0"}});
+      if(pending!==current)return;
+      await rpc("notifications/initialized",{});
+      if(pending!==current)return;
+      ready=true;
+    }
+    const r=await rpc("tools/call",{name:"get_my_task_summary",arguments:{section,offset:start}});
+    if(pending!==current)return;
+    if(!r.structuredContent.tasks.length&&start>0)return load(0);
+    render(r.structuredContent);
+  }catch(e){
+    if(pending!==current)return;
+    clear();ready=false;$("status").hidden=false;
+    const auth=["401","403"].includes(e.message);
+    $("status").textContent=auth?"请使用网站成员账号登录。\n登录后自动返回，查看本人的任务。":"暂时无法查询，请稍后刷新重试。";
+    $("login").hidden=!auth;
+  }finally{clearTimeout(timer)}
+}
+for(const tab of tabs)tab.onclick=()=>{section=tab.dataset.tab;load()};
+$("refresh").onclick=()=>load();
+$("prev").onclick=()=>{load(Math.max(0,offset-20));window.scrollTo(0,0)};
+$("next").onclick=()=>{load(next);window.scrollTo(0,0)};
+function forget(){if(pending)pending.abort();pending=null;ready=false;clear()}
+window.addEventListener("pagehide",forget);
+window.addEventListener("pageshow",e=>{if(e.persisted)load()});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)forget();else load()});
+load();
+</script>
+</html>
