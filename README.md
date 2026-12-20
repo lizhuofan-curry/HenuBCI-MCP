@@ -8,7 +8,7 @@
 [![GitHub Release](https://img.shields.io/github/v/release/lizhuofan-curry/HenuBCI-MCP?label=Release&color=156f61)](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-356dba)
 ![stdio](https://img.shields.io/badge/MCP-stdio-454b59)
-[![MCP Badge](https://lobehub.com/badge/mcp/lizhuofan-curry-henubci-mcp)](https://lobehub.com/mcp/lizhuofan-curry-henubci-mcp)
+[![MCP Badge](https://lobehub.com/badge/mcp/lizhuofan-curry-henubci-mcp?style=flat)](https://lobehub.com/mcp/lizhuofan-curry-henubci-mcp)
 
 [📦 最新稳定版](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest) · [🧪 v0.9.0-rc.1 预发布](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.9.0-rc.1) · [安装与回退](docs/USAGE.md#upgrade)
 
