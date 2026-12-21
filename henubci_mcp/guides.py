@@ -38,8 +38,13 @@ def bounded(value, low, high):
     return int(value)
 
 
-def register_guides(mcp):
-    @mcp.prompt()
+def register_guides(mcp, visible=None):
+    def template(*needs):
+        if visible is None or set(needs) <= visible:
+            return mcp.prompt()
+        return lambda fn: fn
+
+    @template("get_daily_briefing", "list_tasks", "get_deadline_overview", "list_notifications")
     def daily_work_plan() -> str:
         """结合课表、待交、验收、未读和未来七天截止日期安排今天。"""
         return RULES + (
@@ -48,7 +53,7 @@ def register_guides(mcp):
             "按任务和轮次去重，先列逾期和阻塞他人的验收，再给出避开上课时段的时间表。"
         )
 
-    @mcp.prompt()
+    @template("get_weekly_activity", "get_work_history", "get_task_full_context")
     def weekly_report() -> str:
         """生成本周个人周报草稿，区分工作、提交和验收。"""
         return RULES + (
@@ -57,7 +62,7 @@ def register_guides(mcp):
             "区分工作记录、本人提交和收到的验收，附日期与依据，列出未完成事项和下周建议。"
         )
 
-    @mcp.prompt()
+    @template("list_tasks", "get_task_detail")
     def task_review() -> str:
         """梳理本轮待验收成果，列出证据缺口和复核建议。"""
         return RULES + (
@@ -66,7 +71,7 @@ def register_guides(mcp):
             "按提交编号列出符合项、待补材料和需要本人判断的事项。未读附件不推断内容，不代验收。"
         )
 
-    @mcp.prompt()
+    @template("get_deadline_overview")
     def deadline_analysis(days: str = "7") -> str:
         """按逾期、24 小时和后续截止分析风险。days 可选 1 到 31 天。"""
         span = bounded(days, 1, 31)
@@ -75,13 +80,13 @@ def register_guides(mcp):
             "分列逾期、未来24小时、窗口内其余事项。无截止日期单列。列出需要先处理的三项及理由。"
         )
 
-    @mcp.prompt()
+    @template("search_members", "find_meeting_slots")
     def meeting_plan(minutes: str = "60") -> str:
         """根据成员课表推荐未来七天组会时间。minutes 可选 15 到 360 分钟。"""
         duration = bounded(minutes, 15, 360)
         return RULES + (
             "请用户指定参会成员，必要时用 search_members 消歧，同名需先确认，禁止猜测成员编号。"
-            f"调用 find_meeting_slots，传已确认的 member_ids、days=7、minutes={duration}、limit=3。"
+            f"调用 find_meeting_slots，传已确认的 member_ids、days=7、minutes={duration}、basis=net、limit=3。"
             "只列共同无课时段，提示仍需确认其他安排。没有交集时建议缩短时间，不发送邀请。"
         )
 

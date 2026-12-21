@@ -22,7 +22,7 @@ def create(root, demo):
                 CFBundleExecutable="HenuBCI",
                 CFBundleIdentifier="org.henubci.mcp." + key,
                 CFBundleVersion="90.0.1",
-                CFBundleShortVersionString="0.9.0",
+                CFBundleShortVersionString="0.10.0",
                 LSUIElement=True,
                 NSHighResolutionCapable=True,
                 LSMultipleInstancesProhibited=True,

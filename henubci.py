@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+import shutil
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -17,62 +18,9 @@ from henubci_mcp.tasks.operations import TASK_TOOLS
 from server import call_local
 from service import TOOLS, VERSION
 
-BUSINESS = {
-    "work-add": "prepare_create_work",
-    "work-edit": "prepare_update_work",
-    "work-delete": "prepare_delete_work",
-    "course-add": "prepare_create_course",
-    "course-edit": "prepare_update_course",
-    "course-delete": "prepare_delete_course",
-    "read-notices": "prepare_read_notifications",
-    "delete-notices": "prepare_delete_notifications",
-    "workflow": "prepare_workflow",
-}
-
-COMMANDS = {
-    "groups": "list_project_groups",
-    "group": "prepare_group_change",
-    "import-schedule": "prepare_schedule_import",
-    "replace": "prepare_replace_task",
-    "files": "list_unbound_attachments",
-    "cleanup-file": "清理本人的一份未关联附件",
-    "henu-sync": "独立终端拉取教务课表并生成整表草稿",
-    **BUSINESS,
-    "edit": "prepare_edit_task",
-    "deadline": "prepare_change_deadline",
-    "delivery": "prepare_change_delivery",
-    "capacity": "prepare_set_capacity",
-    "claim": "prepare_claim_task",
-    "close-claims": "prepare_close_claims",
-    "cancel": "prepare_cancel_task",
-    "pending": "list_pending_operations",
-    "history": "get_operation_history",
-    "wait": "wait_operation_result",
-    "pair": "配对当前可信 AI 客户端",
-    "decide": "独立登录并确认一项草稿",
-    "decline": "拒绝一项草稿",
-    "doctor": "diagnose_connection",
-    "permissions": "get_my_permissions",
-    "actions": "get_task_actions",
-    "create": "prepare_create_task",
-    "assign": "prepare_assign_task",
-    "submit": "prepare_submit_result",
-    "review": "prepare_review_result",
-    "complete": "prepare_complete_task",
-    "reopen": "prepare_reopen_task",
-    "upload": "prepare_attachment_upload",
-    "preview": "get_operation_preview",
-    "result": "get_operation_status",
-    "status": "get_connection_status",
-    "tasks": "list_tasks",
-    "task": "get_task_detail",
-    "today": "get_personal_briefing",
-    "weekly": "get_weekly_activity",
-    "schedule": "get_week_schedule",
-    "search": "search_all_attachments",
-    "members": "search_members",
-}
-
+from henubci_mcp.runtime.cli_options import query_options
+from henubci_mcp.runtime.clients import CLIENTS, render
+from henubci_mcp.runtime.catalog import BUSINESS, COMMANDS, EXTRA, LOCAL_EFFECTS, PROFILE_HELP, selected as profile_tools
 
 def deadline(text):
     tz = ZoneInfo("Asia/Shanghai")
@@ -98,15 +46,40 @@ def parse(argv):
         prog="henubci", description="HenuBCI 本机客户端 · 本人逐项确认任务操作"
     )
     parser.add_argument("--version", action="version", version=VERSION)
+    parser.add_argument("--demo", action="store_true", help="只在隔离模拟数据中查询")
     sub = parser.add_subparsers(required=True, dest="command")
     login = sub.add_parser("login", help="保持登录，默认只读")
     login.add_argument(
         "--tasks", action="store_true", help="允许生成任务预览，不能确认"
     )
-    for cmd, tool in COMMANDS.items():
-        p = sub.add_parser(cmd, help=tool)
+    for local in ("catalog", "config"):
+        p = sub.add_parser(local, help="查看工具目录" if local == "catalog" else "只打印配置，不写入客户端")
+        view = p.add_mutually_exclusive_group()
+        view.add_argument("--profile", help=PROFILE_HELP)
+        view.add_argument("--dynamic", action="store_true", help="按会话发现并切换工具分组")
+        p.add_argument("--tasks", action="store_true")
         p.add_argument("--json", action="store_true")
-        if cmd in ("task", "actions") or (
+        if local == "config":
+            output = p.add_mutually_exclusive_group()
+            output.add_argument("--format", choices=("toml", "json"))
+            output.add_argument("--client", choices=CLIENTS, help="按客户端打印配置，不写入文件。DSH 生成独立的 --patch 内容。")
+    for cmd, tool in COMMANDS.items():
+        p = sub.add_parser(cmd, help=tool, allow_abbrev=False,
+                           description=TOOLS[tool].__doc__ if cmd in EXTRA else tool)
+        p.add_argument("--json", action="store_true")
+        if cmd in EXTRA:
+            query_options(p, TOOLS[tool])
+            if cmd == "report":
+                p.add_argument("--markdown", action="store_true")
+            continue
+        if cmd in ("tasks", "task"):
+            p.add_argument("--section", choices=("todo", "due", "review"))
+        if cmd in ("tasks", "task", "today"):
+            p.add_argument("--offset", type=int)
+        if cmd == "task":
+            p.add_argument("--round-id", type=int)
+            p.add_argument("--before", type=int)
+        if cmd in ("task", "actions", "handoff") or (
             cmd not in BUSINESS
             and tool.startswith("prepare_")
             and cmd not in ("create", "upload", "group", "import-schedule")
@@ -117,7 +90,16 @@ def parse(argv):
         if tool.startswith("prepare_") and cmd != "upload":
             p.add_argument("--request-id", help="同一预览重试复用相同 UUID")
         if cmd == "pair":
-            p.add_argument(
+            mode = p.add_mutually_exclusive_group()
+            mode.add_argument(
+                "--match", action="store_true",
+                help="独立登录后双窗口比对，免抄配对码，仅支持布置、分工、提交、验收",
+            )
+            mode.add_argument(
+                "--inline", action="store_true",
+                help="配对后在对话内选择布置、分工、提交及验收决定，不自动执行",
+            )
+            mode.add_argument(
                 "--quick",
                 action="store_true",
                 help="只对新增本人工作记录及标记已读简化确认",
@@ -150,6 +132,8 @@ def parse(argv):
             p.add_argument("file_id")
         if cmd == "doctor":
             p.add_argument("--client-tool-count", type=int)
+            p.add_argument("--profile", help=PROFILE_HELP)
+            p.add_argument("--tasks", action="store_true", help="核对任务预览授权和站点能力")
         if cmd == "wait":
             p.add_argument("--seconds", type=int, choices=range(21), default=10)
         if cmd in ("history", "files"):
@@ -241,6 +225,9 @@ def parse(argv):
             p.add_argument("--markdown", action="store_true")
         if cmd == "search":
             p.add_argument("keyword")
+            p.add_argument("--cursor")
+            p.add_argument("--before-task", type=int)
+            p.add_argument("--ocr", choices=("off","auto","force"))
         if cmd in ("search", "weekly"):
             p.add_argument(
                 "--tasks",
@@ -252,9 +239,15 @@ def parse(argv):
         if cmd == "members":
             p.add_argument("name")
         if cmd == "schedule":
-            p.add_argument("--week", type=int)
+            group = p.add_mutually_exclusive_group()
+            group.add_argument("--week", type=int)
+            group.add_argument("--day")
     args = vars(parser.parse_args(argv))
     cmd = args.pop("command")
+    if not args["demo"]:
+        args.pop("demo")
+    elif cmd not in ("catalog", "config") and (COMMANDS.get(cmd) not in TOOLS or COMMANDS.get(cmd) in LOCAL_EFFECTS):
+        parser.error("演示只支持无本机副作用的查询，不能登录、配对或办理业务。")
     if "assignment" in args:
         clear = args.pop("clear_assignments")
         values = args.pop("assignment")
@@ -275,14 +268,62 @@ def clean(text):
     return "".join(c for c in text if c.isprintable() or c == "\n")
 
 
+def local_info(cmd, args, demo):
+    from henubci_mcp.tasks.interactive import INTERACTIVE
+    profile, tasks = args["profile"], args["tasks"]
+    if demo and tasks:
+        raise Problem("模拟模式不能启用任务操作。")
+    try:
+        visible = profile_tools(profile, tasks)
+    except ValueError as exc:
+        raise Problem(str(exc)) from exc
+    if cmd == "catalog" and args.get("dynamic"):
+        from henubci_mcp.runtime.discovery import CORE, CONTROLS, groups_for
+        print(json.dumps({"initial": sorted(CORE | CONTROLS),
+                          "groups": {key: sorted(names | CORE | CONTROLS)
+                                     for key, (_, names) in groups_for(tasks).items()}},
+                         ensure_ascii=False, indent=2))
+        return
+    if cmd == "catalog":
+        names = list(TOOLS) + (list(TASK_TOOLS) + list(INTERACTIVE) if tasks else [])
+        mapping = {v: k for k, v in COMMANDS.items()}
+        mapping.update(get_confirmation_status="当前 AI 会话内查询",
+                       disconnect_confirmation_client="当前 AI 会话内解除或配对窗口 Ctrl+C",
+                       pair_confirmation_client="pair", request_task_confirmation="decide / decline",
+                       request_attachment_upload="upload --file", request_attachment_cleanup="cleanup-file",
+                       request_henu_sync="henu-sync")
+        rows = [{"tool": n, "cli": mapping[n], "localEffect": n in LOCAL_EFFECTS}
+                for n in names if visible is None or n in visible]
+        print(json.dumps({"count": len(rows), "tools": rows}, ensure_ascii=False, indent=2))
+        return
+    try:
+        print(render(Path(__file__).resolve().parent, client=args["client"],
+                     format=args["format"], machine=args["json"], demo=demo,
+                     tasks=tasks, dynamic=args["dynamic"], profile=profile))
+    except ValueError as exc:
+        raise Problem(str(exc)) from exc
+
+
 def main(argv):
     cmd, args = parse(argv)
+    demo = args.pop("demo", False)
+    if cmd in ("config", "catalog"):
+        local_info(cmd, args, demo)
+        return 0
     if cmd == "login":
         prepare_terminal()
         with session(tasks=args["tasks"]):
             threading.Event().wait()
         return 0
     machine = args.pop("json")
+    if demo:
+        from examples.demo import fixture
+        from service import dispatch
+        mock = fixture()
+
+    def query(name, kwargs):
+        return dispatch(mock, name, kwargs) if demo else call_local(name, kwargs)
+
     markdown = args.pop("markdown", False)
     from henubci_mcp.tasks.approval import (
         independent,
@@ -308,6 +349,11 @@ def main(argv):
                 is not True
             ):
                 raise Problem("当前不能提交，未上传。")
+        if cmd == "pair" and args.get("match"):
+            try:
+                from henubci_mcp.ui import pair_match  # noqa: F401
+            except ImportError:
+                raise Problem("双窗口核对需要 desktop 组件，请安装组件或使用 pair --inline。") from None
         with independent(call_local) as approver:
             if cmd == "cleanup-file":
                 from henubci_mcp.tasks.approval import display
@@ -330,7 +376,8 @@ def main(argv):
                 return 0
             if cmd == "pair":
                 try:
-                    serve_pair(approver, quick=args.get("quick", False))
+                    serve_pair(approver, quick=args.get("quick", False), inline=args.get("inline", False),
+                               match=args.get("match", False))
                 except KeyboardInterrupt:
                     print("已解除配对。")
                 return 0
@@ -361,13 +408,28 @@ def main(argv):
     if cmd == "doctor":
         from service import diagnostics
 
-        probe = call_local("get_connection_status", {})
+        profile = args.get("profile")
+        if args["tasks"] and demo:
+            raise Problem("模拟模式不可检查任务授权。")
+        try:
+            profile_tools(profile, args["tasks"])
+        except ValueError as exc:
+            raise Problem(str(exc)) from exc
+        probe = query("get_connection_status", {})
         status = probe.get("data") or {"connected": False, "state": "unavailable"}
-        response = {
-            "data": diagnostics(
-                status, args.get("client_tool_count"), bool(status.get("taskProposals"))
-            )
-        }
+        expected = args["tasks"] or (not profile and bool(status.get("taskProposals")))
+        data = diagnostics(status, args.get("client_tool_count"), expected, profile)
+        data["environment"] = {"python": sys.version.split()[0], "uv": bool(shutil.which("uv")),
+                               "virtualenv": sys.prefix != sys.base_prefix,
+                               "privateDirectory": not bool(Path(__file__).resolve().parent.stat().st_mode & 0o077)}
+        if args["tasks"] and status.get("taskProposals") and status.get("connected") and status.get("version") == VERSION:
+            rights = query("get_my_permissions", {}).get("data") or {}
+            data["siteFeatures"] = {key: rights[key] for key in ("personalWrites", "workflowLimit") if key in rights}
+            if not rights:
+                data["advice"].append("站点权限不可核验。请检查站点版本及授权。")
+            elif "workflowLimit" not in rights:
+                data["advice"].append("站点未声明组合能力，保持单项操作。")
+        response = {"data": data}
     elif cmd == "wait":
         try:
             response = {
@@ -376,7 +438,7 @@ def main(argv):
         except ValueError as exc:
             raise Problem(str(exc)) from exc
     else:
-        response = call_local(
+        response = query(
             COMMANDS[cmd],
             {
                 k: v
@@ -386,6 +448,13 @@ def main(argv):
                 or (cmd == "capacity" and k == "capacity")
             },
         )
+    if demo:
+        if "error" in response:
+            response["source"] = "模拟数据"
+        else:
+            response["data"] = {**response["data"], "source": "模拟数据"}
+        if not machine:
+            print("【模拟数据】")
     if "error" in response:
         if machine:
             print(json.dumps(response, ensure_ascii=False))

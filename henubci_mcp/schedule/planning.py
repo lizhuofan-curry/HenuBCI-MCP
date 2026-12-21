@@ -86,7 +86,40 @@ def calendar(q, start, days, offset):
                 scope="仅本人当前待交任务，按北京时间截止日筛选。无截止日期项单列。无命中也需检查 nextOffset。")
 
 
-def windows(q, members, start, days, duration, earliest, latest, until):
+def split_periods(r, periods):
+    # The API sums teaching minutes even when an interval spans the lunch break.
+    blocks = []
+    a, b = r["startPeriod"], r["endPeriod"]
+    if not 1 <= a <= b <= 100:
+        raise Problem("空闲节次异常。")
+    for n in range(a, b + 1):
+        p = periods.get(n)
+        if not p:
+            raise Problem("空闲节次不完整。")
+        left, right = minute(p["startTime"]), minute(p["endTime"])
+        if left >= right or (blocks and left < blocks[-1][-1][1]):
+            raise Problem("空闲节次时间冲突。")
+        if blocks and left - blocks[-1][-1][1] <= 20:
+            blocks[-1].append((left, right))
+        else:
+            blocks.append([(left, right)])
+    return blocks
+
+
+def free_ranges(result, row, minimum):
+    periods = {p["periodNo"]: p for p in result["periods"]}
+    ranges = []
+    for item in row["ranges"]:
+        for block in split_periods(item, periods):
+            net = sum(b - a for a, b in block)
+            if net >= minimum:
+                a, b = block[0][0], block[-1][1]
+                ranges.append(dict(startTime=clock(a), endTime=clock(b), durationMinutes=net,
+                                   netMinutes=net, elapsedMinutes=b-a))
+    return ranges
+
+
+def windows(q, members, start, days, duration, earliest, latest, until, *, segments=None, net=False):
     """Use only returned free periods. Never join ranges across an unverified gap."""
     instant = now()
     start = start or instant.date()
@@ -119,26 +152,17 @@ def windows(q, members, start, days, duration, earliest, latest, until):
         if d == instant.date():
             floor = max(lo, instant.hour * 60 + instant.minute + bool(instant.second or instant.microsecond))
         for r in row["ranges"]:
-            # The API sums teaching minutes even when an interval spans the lunch break.
-            blocks = []
-            a, b = r["startPeriod"], r["endPeriod"]
-            if not 1 <= a <= b <= 100:
-                raise Problem("空闲节次异常。")
-            for n in range(a, b + 1):
-                p = periods.get(n)
-                if not p:
-                    raise Problem("空闲节次不完整。")
-                left, right = minute(p["startTime"]), minute(p["endTime"])
-                if left >= right or (blocks and left < blocks[-1][1]):
-                    raise Problem("空闲节次时间冲突。")
-                if blocks and left - blocks[-1][1] <= 20:
-                    blocks[-1][1] = right
-                else:
-                    blocks.append([left, right])
-            for left, right in blocks:
-                x, y = max(floor, left), min(hi, right)
+            for block in split_periods(r, periods):
+                if net:
+                    # Match the mini program: only whole upcoming periods count.
+                    block = [(a, b) for a, b in block if a >= floor and b <= hi]
+                    if sum(b - a for a, b in block) < duration:
+                        continue
+                x, y = max(floor, block[0][0]), min(hi, block[-1][1])
                 if y - x >= duration:
                     rows.append((d, x, y))
+                    if segments is not None:
+                        segments[d, x, y] = block
     rows = sorted(set(rows))
     for prev, cur in zip(rows, rows[1:]):
         if prev[0] == cur[0] and cur[1] < prev[2]:
@@ -150,12 +174,29 @@ def slot(d, start, duration):
     return dict(day=str(d), start=clock(start), end=clock(start + duration), minutes=duration)
 
 
-def meetings(q, members, start, days, duration, earliest, latest, limit):
-    rows, outside, count = windows(q, members, start, days, duration, earliest, latest, monotonic() + 40)
+def meetings(q, members, start, days, duration, earliest, latest, limit, basis="elapsed"):
+    if basis not in ("net", "elapsed"):
+        raise Problem("请选择 net 或 elapsed。")
+    segments = {}
+    rows, outside, count = windows(q, members, start, days, duration, earliest, latest,
+                                   monotonic() + 40, segments=segments, net=basis == "net")
     candidates = []
     for d, a, b in rows:
-        for x in range(a, b - duration + 1, duration):
-            candidates.append(slot(d, x, duration))
+        periods = segments[d, a, b]
+        for x in ([a] if basis == "net" else range(a, b - duration + 1, duration)):
+            end = b if basis == "net" else x + duration
+            net = sum(max(0, min(end, r) - max(x, l)) for l, r in periods)
+            candidates.append(dict(day=str(d), start=clock(x), end=clock(end),
+                                   minutes=net if basis == "net" else duration,
+                                   netMinutes=net, elapsedMinutes=end - x))
+    if basis == "net":
+        candidates.sort(key=lambda row: (-row["netMinutes"], row["day"], row["start"]))
+        best = {}
+        for item in candidates:
+            best.setdefault(item["day"], item)
+        return dict(slots=list(best.values())[:limit], memberCount=count, outsideSemester=outside,
+                    complete=not outside, more=len(best) > limit, timeBasis=basis,
+                    scope="含本人。每天最长的完整空闲节次，按净时长排序，课间不计入，间隔超过20分钟分段。未发邀约。")
     candidates.sort(key=lambda s: (date.fromisoformat(s["day"]).weekday() >= 5,
                                     s["day"], s["start"]))
     # Prefer one slot per workday before offering a second on the same date.
@@ -167,7 +208,7 @@ def meetings(q, members, start, days, duration, earliest, latest, limit):
     candidates.sort(key=lambda s: (date.fromisoformat(s["day"]).weekday() >= 5, s["order"]))
     for candidate in candidates:
         del candidate["order"]
-    return dict(slots=candidates[:limit], memberCount=count, outsideSemester=outside,
+    return dict(timeBasis=basis, slots=candidates[:limit], memberCount=count, outsideSemester=outside,
                 complete=not outside, more=len(candidates) > limit,
                 scope="含本人。工作日优先，同类日期先各推荐一个时段。按课表连续空闲节次计算，含不超过20分钟的课间，不代表私人安排，未发邀约。")
 

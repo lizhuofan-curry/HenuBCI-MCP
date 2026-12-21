@@ -1,8 +1,8 @@
-# 个人业务与组合操作 · v0.9.0-rc.1 预发布版
+# 个人业务与组合操作 · v0.11.0.dev1 开发版
 
 [README](../README.md) · [任务确认及安装](TASKS.md#approval) · [网站能力差距](CAPABILITIES.md)
 
-使用配套测试站和同一版登录程序，在任务模式下检查 `get_my_permissions`。应返回 `personalWrites` 和 `workflowLimit`。若站点缺少这些能力，请停止，切勿改调网站写接口。默认 43 项工具不含下表入口。
+使用配套测试站和同一版登录程序，在任务模式下检查 `get_my_permissions`。应返回 `personalWrites` 和 `workflowLimit`。若站点缺少这些能力，请停止，切勿改调网站写接口。默认 45 项工具不含下表入口。
 
 ## 在 AI 客户端里使用
 

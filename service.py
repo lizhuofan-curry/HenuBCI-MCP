@@ -25,7 +25,7 @@ Clock = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 TaskBatch = Annotated[list[ID], Field(min_length=1,max_length=3)]
 Section = Literal["todo", "due", "review"]
 TOOLS = {}
-VERSION = "0.9.0-rc.1"
+VERSION = "0.11.0.dev1"
 TextQuery = Annotated[str,Field(min_length=1,max_length=100)]
 DocLimit = Annotated[int,Field(ge=1,le=20)]
 DocOffset = Annotated[int,Field(ge=0,le=10485760)]
@@ -150,14 +150,20 @@ class Queries:
 
     @tool
     def find_common_free_time(self, day:date, member_ids:Annotated[list[ID],Field(min_length=1,max_length=15)],
-                              minimum_minutes:Annotated[int,Field(ge=0,le=720)]=0) -> dict:
-        """按课表找本人和所选成员某日共同空闲，自动包含本人。不能保证无其他安排。"""
+                              minimum_minutes:Annotated[int,Field(ge=0,le=720)]=0,
+                              basis:Literal["periods","net"]="periods") -> dict:
+        """按课表找本人和所选成员某日共同空闲，自动包含本人。组会用 net 在长课间分段，periods 沿用旧节次范围。不能保证无其他安排。"""
         cal, week = self._week(day)
         result=self._read("availability/query",{"studentIds":list(dict.fromkeys([self.me,*member_ids])),
             "weekday":day.isoweekday(),"week":week,"minimumMinutes":minimum_minutes})
         row=result["days"][0]
         if row["date"]!=day.isoformat() or result["semester"]["id"]!=cal["semester"]["id"]:
             raise Problem("教学日期不匹配，请重新查询。")
+        if basis == "net":
+            if {m["id"] for m in result["members"]} != {self.me, *member_ids}:
+                raise Problem("空闲查询成员不匹配。")
+            return {"day":row["date"],"timeBasis":"net",
+                    "ranges":planning.free_ranges(result,row,minimum_minutes)}
         return {"day":row["date"],"ranges":[fields(x,"startTime endTime durationMinutes") for x in row["ranges"]]}
 
     @tool
@@ -393,9 +399,10 @@ class Queries:
                            start:date|None=None, days:Annotated[int,Field(ge=1,le=7)]=7,
                            minutes:Annotated[int,Field(ge=15,le=360)]=60,
                            earliest:Clock="08:00", latest:Clock="21:00",
-                           limit:Annotated[int,Field(ge=1,le=10)]=3) -> dict:
-        """推荐未来几天本人和指定成员的共同空闲组会时段。输入内部编号，自动含本人。北京时间，仅依据课表，不发邀请。"""
-        return planning.meetings(self, member_ids, start, days, minutes, earliest, latest, limit)
+                           limit:Annotated[int,Field(ge=1,le=10)]=3,
+                           basis:Literal["elapsed","net"]="elapsed") -> dict:
+        """推荐未来几天本人和指定成员的共同空闲组会时段。输入内部编号，自动含本人。北京时间，仅依据课表，不发邀请。要求净空闲用 net，每日最长完整节次，排除课间。elapsed 按实际跨度计入短课间。"""
+        return planning.meetings(self, member_ids, start, days, minutes, earliest, latest, limit, basis)
 
     @tool
     def plan_task_slots(self, task_ids:TaskBatch, start:date|None=None,
@@ -672,14 +679,33 @@ class Queries:
         return attachment_index.search(self,keyword,task_ids,all_tasks,before_task,cursor,ocr)
 
     @tool
+    def search_knowledge(self, keyword:TextQuery, task_ids:TaskBatch,
+                         cursor:Annotated[str,Field(max_length=200)]|None=None, ocr:OCR="off") -> dict:
+        """按明确指定的 1 至 3 项任务查要求、分工及历史附件，返回逐项来源和原文定位。检查 issues 和 next。"""
+        from henubci_mcp.tasks.coordination import knowledge
+        return knowledge(self, keyword, task_ids, cursor, ocr)
+
+    @tool
+    def generate_activity_report(self, day:date|None=None, period:Literal["week","month"]="week",
+                                 audience:Literal["personal","team"]="personal",
+                                 task_ids:TaskBatch|None=None) -> dict:
+        """北京自然周或月的报告草稿。team 必须指定任务，只统计可见成果，不含个人工作记录。检查 remaining。"""
+        from henubci_mcp.tasks.coordination import report
+        return report(self, day, period, audience, task_ids)
+
+    @tool
     def compare_attachments(self,left:AttachmentRef,right:AttachmentRef,ocr:OCR="off") -> dict:
         """传入两项附件的 arguments 作为 left、right，比较可提取文字。检查 complete、issues 和截断标记。"""
         return attachment_index.compare(self,left,right,ocr)
 
 
-def diagnostics(status, count=None, proposals=False):
+def diagnostics(status, count=None, proposals=False, profile=None):
+    from henubci_mcp.runtime.catalog import selected
+    visible = selected(profile, proposals)
     from henubci_mcp.tasks.interactive import INTERACTIVE
     total = len(TOOLS) + (len(TASK_TOOLS)+len(INTERACTIVE) if proposals else 0)
+    if visible is not None:
+        total = len(visible)
     tips = []
     if status.get("version") and status["version"] != VERSION:
         tips.append("登录进程版本与 MCP 不一致，请先正常退出再重启登录程序。")
@@ -689,7 +715,7 @@ def diagnostics(status, count=None, proposals=False):
         tips.append("客户端工具数与本机不同，请重连 HenuBCI MCP 或刷新工具列表。")
     if not status.get("connected"):
         tips.append(status.get("message","请检查个人登录窗口。"))
-    return {"serverVersion":VERSION, "bridge":status,"registeredTools":total,
+    return {"profile":profile or ("tasks" if proposals else "basic"), "serverVersion":VERSION, "bridge":status,"registeredTools":total,
             "clientToolCount":count, "ocrEngine":ocr_engine()[0], "advice":tips}
 
 def dispatch(queries, name, args):

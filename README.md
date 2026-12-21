@@ -1,11 +1,12 @@
 <div align="center">
 
-# HenuBCI MCP · v0.9.0-rc.1 预发布版
+# HenuBCI MCP · v0.11.0.dev1 开发版
 
 **在 AI 客户端或终端准备任务、分组、附件、工作记录、课表及消息操作，由本人在可信客户端、独立终端或网站逐项确认。**
 
 [![Offline tests](https://github.com/lizhuofan-curry/HenuBCI-MCP/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lizhuofan-curry/HenuBCI-MCP/actions/workflows/tests.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/lizhuofan-curry/HenuBCI-MCP?label=Release&color=156f61)](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)
+[![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-356dba)
 ![stdio](https://img.shields.io/badge/MCP-stdio-454b59)
 [![MCP Badge](https://lobehub.com/badge/mcp/lizhuofan-curry-henubci-mcp?style=flat)](https://lobehub.com/mcp/lizhuofan-curry-henubci-mcp)
@@ -14,7 +15,9 @@
 
 </div>
 
-**macOS / Linux · Python 3.11+ · 本机 stdio**　默认 43 项基础工具，任务模式共 83 项。
+[实验资料与报告](docs/LOCAL11.md) · [版本切换与回滚](docs/LOCAL11.md#rollback) · [本人确认](docs/INLINE.md)
+
+**macOS / Linux · Python 3.11+ · 本机 stdio**　开发版默认 45 项基础工具，任务模式共 88 项。
 
 [个人业务、组合操作与终端示例](docs/BUSINESS.md) · [网站能力对照](docs/CAPABILITIES.md) · [远程身份核验与限制](docs/REMOTE-AUTH.md)
 
@@ -44,7 +47,23 @@ uvx --isolated --python 3.12 --from henubci-mcp@https://github.com/lizhuofan-cur
 | 本人查询 | 在同一安装目录登录并保持开启 | `server.py`，43 项基础工具 |
 | 任务预览 | 用 `--tasks` 启动并登录 | `server.py --tasks`，共 54 项，网站确认后查回执 |
 
-客户端命令使用安装目录下 `.venv/bin/python` 的绝对路径，参数中的 `server.py` 也要使用绝对路径。登录仅在本机控制中心完成。请勿把密码或 Cookie 写入客户端配置。下文介绍候选版的新增能力。
+客户端命令使用安装目录下 `.venv/bin/python` 的绝对路径，参数中的 `server.py` 也要使用绝对路径。登录仅在本机控制中心完成。请勿把密码或 Cookie 写入客户端配置。下文介绍 main 分支的开发功能。
+
+## 🧪 在独立目录试用开发版
+
+以下命令适用于当前开发分支。稳定版用户请保留原目录和客户端配置。
+
+```sh
+./安装.command
+./henubci.command --demo meeting --members 2 --minutes 90 --json
+./henubci.command --demo config --profile daily --format toml
+```
+
+模拟示例展示净空闲和实际跨度。配置仅打印到终端。从 16 个场景中选择固定组合，例如 `--profile meeting,evidence` 同时提供组会和任务证据工具。7 个任务场景需明确开启 `--tasks`，不能用于模拟模式。能在对话中刷新工具列表的客户端也可用 `--dynamic` 从 5 个入口开始。
+
+[接入反重力、DSH、Codex、Claude Code、Cursor 和 VS Code](docs/CLIENTS.md)
+
+[终端、Agent Skill 与贡献指南](docs/ECOSYSTEM.md) · [场景分组与客户端兼容](docs/DISCOVERY.md) · [配套网站与微信小程序](https://github.com/lizhuofan-curry/lab-schedule)
 
 ## 🤖 在 AI 客户端里使用
 
@@ -63,6 +82,8 @@ uvx --isolated --python 3.12 --from henubci-mcp@https://github.com/lizhuofan-cur
 | 课表与附件 | 列出我未关联的附件，先不要删除。导入课表时先说明现有课程会有哪些变化。 |
 
 ## 🔐 在对话里核对草稿
+
+开发版新增[对话内单选确认](docs/INLINE.md)。装有桌面组件可双击 `对话配对.command`，独立登录后对照两边的三组字符，无需手抄。也可用 `pair --inline` 手输配对码。成功后，可在支持的对话框里选择确认、拒绝或暂不处理。适用于布置、分工、提交和验收。Codex、反重力 ACP、DSH 的接入方式与实测范围见指南。
 
 在支持 MCP 表单的客户端中，配对后可逐项核对任务及预计影响。先在第二个终端运行 `./henubci.command pair`，独立登录并按提示核对配对码。仅限信任客户端且确保每次都由本人填写表单时启用。可选 `pair --quick` 仅简化新增本人工作记录、标记已读两类单项操作，仍需本人勾选。关闭配对窗口即可停止。没有表单时，请使用终端 `decide` 或网站。
 
@@ -90,7 +111,7 @@ uv sync --locked --python 3.12
 
 > 预览会将草稿发送至网站，10 分钟内有效。附件由本人在终端或网站选取并单独确认上传。禁止把凭据交给 AI 或让 AI 代为确认。普通登录与模拟模式不会启用任务操作。
 
-[任务工具与终端示例](docs/TASKS.md) · [Codex 和 JSON 配置](docs/USAGE.md#client) · [43 项基础工具](docs/USAGE.md#tools) · [图形中心](docs/USAGE.md#desktop) · [远程授权设计](docs/REMOTE-AUTH.md)
+[任务工具与终端示例](docs/TASKS.md) · [Codex 和 JSON 配置](docs/USAGE.md#client) · [45 项基础工具](docs/USAGE.md#tools) · [图形中心](docs/USAGE.md#desktop) · [远程授权设计](docs/REMOTE-AUTH.md)
 
 ## 🗂️ 仓库结构
 
@@ -102,6 +123,11 @@ uv sync --locked --python 3.12
 | [attachments](henubci_mcp/attachments/) | 附件预览、全文检索、OCR 与本机缓存 |
 | [runtime](henubci_mcp/runtime/) · [ui](henubci_mcp/ui/) | 版本更新、调用统计与可选桌面界面 |
 | [macos](macos/) · [examples](examples/) | Apple Vision 和离线模拟数据 |
+| `skills/henubci/` · `.github/package.py` | 源码中的 Agent Skill 和分包工具，客户端 ZIP 单独分发 |
 | [tests](tests/) · [docs](docs/) | 回归测试与使用文档 |
 
 安装依赖后运行 `.venv/bin/python -m unittest -v` 和 `.venv/bin/python console.py --demo`。真实账号需要兼容的 HenuBCI 站点。测试使用模拟数据，不会操作正式任务。
+
+## 许可证
+
+本项目使用 [Apache License 2.0](LICENSE)，署名见 [NOTICE](NOTICE)。第三方依赖遵循各自的许可证。

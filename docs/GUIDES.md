@@ -1,5 +1,7 @@
 # 一键体验、提示模板与参考资料
 
+开发版在完整模式提供下列五个模板。固定分组仅显示所需工具均可用的模板。动态分组只保留四份只读资料，以免客户端缓存失效的模板。
+
 ## 在本机运行模拟版
 
 安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，确认客户端能找到 `uvx`。在 [LobeHub](https://lobehub.com/mcp/lizhuofan-curry-henubci-mcp) 选择 Python 一键模拟体验。首次启动需联网获取 GitHub 发布包、Python 3.12 和依赖。自动入口只接受 `--demo`，不会接入个人账号。

@@ -40,3 +40,6 @@ logs/
 !/scripts/release/package-lock.json
 node_modules/
 scripts/release/sync.lock
+/adapters/dsh/node_modules/
+!/adapters/dsh/package.json
+!/adapters/dsh/package-lock.json

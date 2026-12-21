@@ -22,6 +22,7 @@ from henubci_mcp.attachments.local_files import Problem
 
 PAIR = ".approval.sock"
 TTL = 900
+INLINE_ACTIONS = ("create", "assign", "submit", "review")
 QUICK_ACTIONS = ("workCreate", "notificationsRead")
 MAX_FILE = 10 * 1024 * 1024
 UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
@@ -358,8 +359,19 @@ def terminal_upload(approver, path):
     return approver.upload(file)
 
 
-def serve_pair(approver, *, quick=False):
+def grouped_code(code):
+    if not isinstance(code, str) or not re.fullmatch("[a-f0-9]{12}", code):
+        raise ValueError("配对码无效。")
+    return " ".join((code[:4], code[4:8], code[8:]))
+
+
+def serve_pair(approver, *, quick=False, inline=False, match=False):
     """Accept one connection only, compare the host UI against this TTY, never reconnect."""
+    if match:
+        if quick:
+            raise Problem("双窗口配对不支持简化确认模式。")
+        inline = True
+        print("请在本机独立窗口和 AI 原生表单对照三组字符，缺一请取消。")
     with socket.socket(socket.AF_UNIX) as listener:
         listener.settimeout(120)
         try:
@@ -369,6 +381,8 @@ def serve_pair(approver, *, quick=False):
         marker = os.lstat(PAIR)
         try:
             listener.listen(1)
+            if inline:
+                print("对话内单选仅限布置、分工、提交与验收。请逐项核对，关闭表单保留草稿。")
             if quick:
                 print("简化确认仅限新增本人工作记录、标记消息已读。仍需逐次勾选。")
             print(
@@ -381,7 +395,7 @@ def serve_pair(approver, *, quick=False):
                 os.unlink(PAIR)
         with conn, conn.makefile("rb") as stream:
             try:
-                run_channel(approver, conn, stream, quick=quick)
+                run_channel(approver, conn, stream, quick=quick, inline=inline, match=match)
             except TimeoutError:
                 print("配对已到期，请重新配对。")
 
@@ -402,7 +416,10 @@ def read_pair_code(expires):
     return input().strip()
 
 
-def run_channel(approver, conn, stream, *, quick=False):
+def run_channel(approver, conn, stream, *, quick=False, inline=False, match=False):
+    if match and (quick or not inline):
+        raise Problem("双窗口配对仅限对话内核对。")
+
     def send(data):
         conn.sendall(json.dumps(data, ensure_ascii=False).encode() + b"\n")
 
@@ -418,12 +435,18 @@ def run_channel(approver, conn, stream, *, quick=False):
     send(
         {
             "compare": code,
+            "match": match,
             "quick": quick,
+            "inline": inline,
             "memberId": approver.member,
             "origin": approver.origin,
         }
     )
-    if read_pair_code(expires) != code:
+    if match:
+        from henubci_mcp.ui.pair_match import compare
+        if not compare(approver.origin, approver.member, grouped_code(code), expires, conn):
+            raise Problem("未完成双窗口核对，未配对。")
+    elif read_pair_code(expires) != code:
         raise Problem("配对不一致。")
     if receive() != "paired":
         raise Problem("未完成配对。")
@@ -432,6 +455,9 @@ def run_channel(approver, conn, stream, *, quick=False):
     print("已配对 15 分钟。仅信任当前客户端的本人表单，按 Ctrl+C 解除。", flush=True)
     while key := receive():
         try:
+            if match and not UUID.fullmatch(key):
+                send({"unsupported": True})
+                continue
             if key == "sync":
                 draft = approver.sync(expires)
                 send({"draft": draft})
@@ -463,6 +489,9 @@ def run_channel(approver, conn, stream, *, quick=False):
                     )
             else:
                 view, finish = approver.preview(key)
+                if match and view["action"] not in INLINE_ACTIONS:
+                    send({"unsupported": True})
+                    continue
             if monotonic() >= expires:
                 return
             # Bind the answer to this exact prompt, never consume a queued reply.
@@ -472,6 +501,7 @@ def run_channel(approver, conn, stream, *, quick=False):
                     "view": view,
                     "nonce": nonce,
                     "quick": quick and view["action"] in QUICK_ACTIONS,
+                    "inline": inline and view["action"] in INLINE_ACTIONS,
                 }
             )
             raw = receive()

@@ -18,3 +18,5 @@ jobs:
       - run: .venv/bin/python -m unittest -v
       - run: .venv/bin/python console.py --demo
       - run: .venv/bin/python -m unittest discover -s scripts/release -v
+      - run: .venv/bin/python -IB .github/package.py "$RUNNER_TEMP/henubci-dist"
+      - run: cd "$RUNNER_TEMP/henubci-dist" && sha256sum -c *.sha256

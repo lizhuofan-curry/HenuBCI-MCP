@@ -40,8 +40,8 @@ uv sync --locked --python 3.12
 
 ```toml
 [mcp_servers.henubci_local]
-command = "/absolute/path/HenuBCI-MCP-v0.9.0-rc.1/.venv/bin/python"
-args = ["/absolute/path/HenuBCI-MCP-v0.9.0-rc.1/server.py", "--demo"]
+command = "/absolute/path/HenuBCI-MCP-v0.11.0.dev1/.venv/bin/python"
+args = ["/absolute/path/HenuBCI-MCP-v0.11.0.dev1/server.py", "--demo"]
 ```
 
 <details>
@@ -53,8 +53,8 @@ args = ["/absolute/path/HenuBCI-MCP-v0.9.0-rc.1/server.py", "--demo"]
 {
   "mcpServers": {
     "henubci_local": {
-      "command": "/absolute/path/HenuBCI-MCP-v0.9.0-rc.1/.venv/bin/python",
-      "args": ["/absolute/path/HenuBCI-MCP-v0.9.0-rc.1/server.py", "--demo"]
+      "command": "/absolute/path/HenuBCI-MCP-v0.11.0.dev1/.venv/bin/python",
+      "args": ["/absolute/path/HenuBCI-MCP-v0.11.0.dev1/server.py", "--demo"]
     }
   }
 }
@@ -71,6 +71,8 @@ args = ["/absolute/path/HenuBCI-MCP-v0.9.0-rc.1/server.py", "--demo"]
 <a id="terminal"></a>
 
 ## 💻 只用终端也能查
+
+命令行可直接运行 [34 条新增命令和模拟示例](ECOSYSTEM.md)。以下按键适用于交互控制中心。
 
 | 按键 | 操作 |
 | --- | --- |
@@ -99,7 +101,7 @@ args = ["/absolute/path/HenuBCI-MCP-v0.9.0-rc.1/server.py", "--demo"]
 
 1. 在项目目录运行 `.venv/bin/python control_center.py`，或在 Mac 双击 **控制中心.command**。按 `1`，输入可信站点地址，核对后输入 `YES`，按提示登录。密码不回显。请保持这个终端开启。
 2. **仅用终端**时，直接按 `w`、`b` 或 `8`。也可在同一目录另开终端，运行 `.venv/bin/python console.py`。只在终端查询无需大模型。
-3. **使用 AI** 时，从客户端配置的 `args` 中移除 `"--demo"` 及前面的逗号，保留同一目录的 `server.py`，重新连接客户端。先让 AI 调用 `diagnose_connection`，核对服务与登录程序均为 0.9.0-rc.1。未限制工具时应发现 43 项。
+3. **使用 AI** 时，从客户端配置的 `args` 中移除 `"--demo"` 及前面的逗号，保留同一目录的 `server.py`，重新连接客户端。先让 AI 调用 `diagnose_connection`，核对服务与登录程序均为 0.11.0.dev1。未限制工具时应发现 45 项。
 4. 用完在持有登录的窗口按 `7` 或 `0`。也可用 `.venv/bin/python connect.py` 或 Mac 的 `登录.command` 单独管理登录，在该窗口按 Ctrl+C 退出。其他窗口复用连接即可。
 
 <details>
@@ -158,10 +160,14 @@ args = ["/absolute/path/HenuBCI-MCP-v0.9.0-rc.1/server.py", "--demo"]
 
 <a id="tools"></a>
 
-## 🧰 43 项基础工具
+## 🧰 45 项基础工具
+
+新增 `search_knowledge` 和 `generate_activity_report`，用于按明确范围追溯实验材料和整理周月报草稿。见[命令与边界](LOCAL11.md)。
 
 | 工具 | 用途 | 参数提示 |
 | --- | --- | --- |
+| `search_knowledge` | 任务原文与附件引用 | keyword / task_ids 1–3 项 / cursor / ocr |
+| `generate_activity_report` | 周月报草稿 | day / period / audience / task_ids |
 | `get_week_schedule` | 当前学期整周课程 | week 或 day，留空本周 |
 | `get_task_calendar` | 待交任务截止日历 | start / days 1–31 / offset |
 | `find_meeting_slots` | 组会候选，自动含本人 | member_ids / start / days 1–7 / minutes / earliest / latest / limit |
@@ -242,7 +248,9 @@ MCP 和浏览器各自登录。建议先问「确认我的连接，列出这个�
 
 <a id="upgrade"></a>
 
-## 📦 从 v0.6.0 升级与回退
+## 📦 并排升级与回退
+
+开发版需独立安装。v0.6.0 请手动解压。v0.7.1 与 RC.1 的更新器只接受稳定版，分发结构见[兼容说明](ECOSYSTEM.md)。
 
 1. 保留旧目录、虚拟环境和客户端配置，在独立源码目录按[快速开始](#demo)安装依赖。需要 OCR 或图形组件时请在新目录重新启用。
 2. 退出旧登录，按[本人登录](#account)在新版登录。同步切换客户端的 Python 和 `server.py` 路径。如果设置了工具白名单，按需加入[任务工具](TASKS.md)。重新连接后运行 `.venv/bin/python console.py --diagnose` 检查版本。
@@ -282,7 +290,7 @@ Mac 也可以双击 **离线图形演示.command**。安装桌面依赖后，运
 
 本版使用本机 stdio。[远程 MCP 授权方案](REMOTE-AUTH.md) 仍是设计稿，未启用远程服务。
 
-- 默认模式提供 43 项基础工具。登录和退出使用后端的会话接口，会产生会话和访问日志。可选[任务模式](TASKS.md)能发送草稿，本人须在独立终端、可信配对客户端或网站确认。任务模式可预览本人课表变更及指定消息已读，不提供删除任务工具。
+- 默认模式提供 45 项基础工具。登录和退出使用后端的会话接口，会产生会话和访问日志。可选[任务模式](TASKS.md)能发送草稿，本人须在独立终端、可信配对客户端或网站确认。任务模式可预览本人课表变更及指定消息已读，不提供删除任务工具。
 - 个人概览和任务摘要依赖 `/api/my/workbench`，消息依赖 `/api/notifications/search`。缺少这些接口时会报错，避免调用会触发状态同步的旧接口。
 - 登录进程在内存中维护会话，通过本机 Unix 套接字处理限定查询。同一系统账号下的其他程序也可能连接，请仅在可信设备上短时使用，勿转发或共享套接字。登录提示目录权限不足时，在克隆目录执行 `chmod 700 .`。
 - 若提示已有连接，请先检查登录窗口。程序会在加锁后检查同属本人的套接字，确认连接已失效才移走残留文件。请勿手工删除使用中的连接。个人模式需要支持 Unix 套接字的系统。

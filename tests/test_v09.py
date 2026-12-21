@@ -114,7 +114,7 @@ class PersonalTools(unittest.TestCase):
     def test_default_has_no_business_and_no_confirmation_flag(self):
         basic = asyncio.run(make_server().list_tools())
         full = asyncio.run(make_server(tasks=True).list_tools())
-        self.assertEqual((len(basic), len(full)), (43, 83))
+        self.assertEqual((len(basic), len(full)), (45, 88))
         self.assertTrue(set(BUSINESS.values()).isdisjoint(t.name for t in basic))
         for t in full:
             fields = set(t.inputSchema["properties"])
