@@ -25,7 +25,7 @@ Clock = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 TaskBatch = Annotated[list[ID], Field(min_length=1,max_length=3)]
 Section = Literal["todo", "due", "review"]
 TOOLS = {}
-VERSION = "0.11.0.dev1"
+VERSION = "0.11.0"
 TextQuery = Annotated[str,Field(min_length=1,max_length=100)]
 DocLimit = Annotated[int,Field(ge=1,le=20)]
 DocOffset = Annotated[int,Field(ge=0,le=10485760)]

@@ -1,4 +1,4 @@
-# 个人业务与组合操作 · v0.11.0.dev1 开发版
+# 个人业务与组合操作 · v0.11.0
 
 [README](../README.md) · [任务确认及安装](TASKS.md#approval) · [网站能力差距](CAPABILITIES.md)
 

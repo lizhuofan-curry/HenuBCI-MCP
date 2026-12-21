@@ -1,4 +1,4 @@
-# 本地协作开发版
+# 本地协作与版本管理
 
 使用三个固定组，或用逗号组合。只读检索和报告不需要任务模式。
 
@@ -26,9 +26,9 @@
 以下示例在权限 700 的私有目录中执行。保留管理器所在目录和它的 Python 环境。init 只做一次，switch 和 rollback 之前请自行退出相关登录、配对及客户端连接。
 
 ```sh
-manager=./HenuBCI-MCP-v0.11.0.dev1/版本管理.command
+manager=./HenuBCI-MCP-v0.11.0/版本管理.command
 "$manager" . init HenuBCI-MCP-v0.10.0.dev5
-"$manager" . switch HenuBCI-MCP-v0.11.0.dev1
+"$manager" . switch HenuBCI-MCP-v0.11.0
 "$manager" . status
 "$manager" . run --version
 "$manager" . rollback
