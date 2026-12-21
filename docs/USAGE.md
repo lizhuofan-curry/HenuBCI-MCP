@@ -40,8 +40,8 @@ uv sync --locked --python 3.12
 
 ```toml
 [mcp_servers.henubci_local]
-command = "/absolute/path/HenuBCI-MCP-v0.11.0.dev1/.venv/bin/python"
-args = ["/absolute/path/HenuBCI-MCP-v0.11.0.dev1/server.py", "--demo"]
+command = "/absolute/path/HenuBCI-MCP-v0.11.0/.venv/bin/python"
+args = ["/absolute/path/HenuBCI-MCP-v0.11.0/server.py", "--demo"]
 ```
 
 <details>
@@ -53,8 +53,8 @@ args = ["/absolute/path/HenuBCI-MCP-v0.11.0.dev1/server.py", "--demo"]
 {
   "mcpServers": {
     "henubci_local": {
-      "command": "/absolute/path/HenuBCI-MCP-v0.11.0.dev1/.venv/bin/python",
-      "args": ["/absolute/path/HenuBCI-MCP-v0.11.0.dev1/server.py", "--demo"]
+      "command": "/absolute/path/HenuBCI-MCP-v0.11.0/.venv/bin/python",
+      "args": ["/absolute/path/HenuBCI-MCP-v0.11.0/server.py", "--demo"]
     }
   }
 }
@@ -101,7 +101,7 @@ args = ["/absolute/path/HenuBCI-MCP-v0.11.0.dev1/server.py", "--demo"]
 
 1. 在项目目录运行 `.venv/bin/python control_center.py`，或在 Mac 双击 **控制中心.command**。按 `1`，输入可信站点地址，核对后输入 `YES`，按提示登录。密码不回显。请保持这个终端开启。
 2. **仅用终端**时，直接按 `w`、`b` 或 `8`。也可在同一目录另开终端，运行 `.venv/bin/python console.py`。只在终端查询无需大模型。
-3. **使用 AI** 时，从客户端配置的 `args` 中移除 `"--demo"` 及前面的逗号，保留同一目录的 `server.py`，重新连接客户端。先让 AI 调用 `diagnose_connection`，核对服务与登录程序均为 0.11.0.dev1。未限制工具时应发现 45 项。
+3. **使用 AI** 时，从客户端配置的 `args` 中移除 `"--demo"` 及前面的逗号，保留同一目录的 `server.py`，重新连接客户端。先让 AI 调用 `diagnose_connection`，核对服务与登录程序均为 0.11.0。未限制工具时应发现 45 项。
 4. 用完在持有登录的窗口按 `7` 或 `0`。也可用 `.venv/bin/python connect.py` 或 Mac 的 `登录.command` 单独管理登录，在该窗口按 Ctrl+C 退出。其他窗口复用连接即可。
 
 <details>

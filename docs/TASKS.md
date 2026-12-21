@@ -1,6 +1,6 @@
 # 任务操作与本人确认
 
-[开发版单选确认与客户端适配器](INLINE.md) · 仅在明确选择 `pair --inline` 后使用。下文原配对方式仍然有效。
+[单选确认与客户端适配器](INLINE.md) · 仅在明确选择 `pair --inline` 后使用。下文原配对方式仍然有效。
 
 [个人业务、组合预览及简化确认](BUSINESS.md)
 
@@ -14,8 +14,8 @@
 
 ```toml
 [mcp_servers.henubci_local]
-command = "/absolute/path/HenuBCI-MCP-v0.11.0.dev1/.venv/bin/python"
-args = ["/absolute/path/HenuBCI-MCP-v0.11.0.dev1/server.py", "--tasks"]
+command = "/absolute/path/HenuBCI-MCP-v0.11.0/.venv/bin/python"
+args = ["/absolute/path/HenuBCI-MCP-v0.11.0/server.py", "--tasks"]
 ```
 
 ### 从草稿到回执
@@ -76,7 +76,7 @@ args = ["/absolute/path/HenuBCI-MCP-v0.11.0.dev1/server.py", "--tasks"]
 后两条命令二选一。终端按北京时间解析未指定时区的时间。公告默认不开放新领取。指定任务根据当前小组成员更新名单。确认前核对新旧轮次、人员增减、个人分工、截止时间及预计通知人数。名单或状态已变化时重新预览。确认后用 `result` 查到 `done`，再核对新轮次。
 
 <a id="approval"></a>
-## 🔐 v0.11.0.dev1 本人确认
+## 🔐 v0.11.0 本人确认
 
 配套网站需包含 `/api/mcp/decision`，沿用 0017 迁移。先用 `permissions` 确认返回的 `confirmationChannels`。旧站继续用浏览器。终端命令示例使用虚构任务编号，操作编号请替换为当前会话返回的 UUID。每次只选择一种确认方式。
 

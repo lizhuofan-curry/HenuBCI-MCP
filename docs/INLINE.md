@@ -1,20 +1,20 @@
 # 在 AI 对话中核对任务
 
-本功能是可选的本地开发版入口。预先登录并独立配对一次，之后 15 分钟内可以在同一连接里逐项决定布置、分工、提交成果和验收。首次配对仍由本人独立登录。可选择双窗口核对，免抄配对码。模型不可代填，不能把工具调用获准、聊天中的“同意”或客户端关闭窗口视为业务决定。
+本功能是可选的本地安装入口。预先登录并独立配对一次，之后 15 分钟内可以在同一连接里逐项决定布置、分工、提交成果和验收。首次配对仍由本人独立登录。可选择双窗口核对，免抄配对码。模型不可代填，不能把工具调用获准、聊天中的“同意”或客户端关闭窗口视为业务决定。
 
 ## 先用模拟卡检查界面
 
 模拟服务只含虚构的「模拟周报」，使用独立内存数据库。没有登录、配对、业务连接和网站通知。每次发起演示产生一份新草稿，断开服务即清空。启动后可直接在对话内试选，不用切到终端。
 
-- Codex 等支持 MCP 表单的客户端可在独立测试配置中把下面路径替换为开发版实际目录。请 AI 调用一次 `demo_inline_card`，本人在原生表单决定，再用 `demo_inline_result` 查看计数。没有显示表单则检查返回原因。
+- Codex 等支持 MCP 表单的客户端可在独立测试配置中把下面路径替换为安装实际目录。请 AI 调用一次 `demo_inline_card`，本人在原生表单决定，再用 `demo_inline_result` 查看计数。没有显示表单则检查返回原因。
 - 反重力的 ACP 编辑器按下文配置，在脚本名后增加参数 `--demo`。输入 `/henubci-test`。此模式禁用适配器的业务配对和核对命令。
 - DSH 使用下文独立插件补丁，在 `config` 中与 `root` 并列加入 `"demo":true`，只启用 `henubci_inline_demo_inline_card`。该工具直接返回本次状态和累计数量。
 - 只在隔离测试配置中使用，避免同时加载日用业务服务。模拟模式验证表单显示与返回，不能验证本人身份。
 
 ```toml
 [mcp_servers.henubci_card_demo]
-command = "/absolute/path/HenuBCI-MCP-v0.11.0.dev1/.venv/bin/python"
-args = ["/absolute/path/HenuBCI-MCP-v0.11.0.dev1/inline_demo.py"]
+command = "/absolute/path/HenuBCI-MCP-v0.11.0/.venv/bin/python"
+args = ["/absolute/path/HenuBCI-MCP-v0.11.0/inline_demo.py"]
 tool_timeout_sec = 180
 ```
 
@@ -24,7 +24,7 @@ tool_timeout_sec = 180
 
 ### 双窗口核对（免抄码）
 
-在装有桌面组件的开发版目录中双击 `对话配对.command`，或运行 `./henubci.command pair --match`。缺少组件时，可在独立开发目录内用 `uv sync --locked --extra desktop` 安装，或沿用下方手输方式。
+在装有桌面组件的安装目录中双击 `对话配对.command`，或运行 `./henubci.command pair --match`。缺少组件时，可在独立开发目录内用 `uv sync --locked --extra desktop` 安装，或沿用下方手输方式。
 
 1. 本人在独立终端核对地址和账号，完成一次登录并保持窗口开启。按下表在当前对话发起配对。
 2. 对照本机独立窗口和客户端原生配对表单中的站点、本人编号和三组字符。完全一致才勾选本机窗口并点「仅配对此连接」，再在原生表单勾选提交。内容不一致、窗口缺失、只在聊天正文看到字符时，请取消。核对限时两分钟，客户端也可能更早超时。
@@ -74,7 +74,7 @@ node --test test.mjs
 保留原有 DSH MCP 插件负责预览和查询。为支持交互式提问的本机 DSH 配置增加单独的补丁文件。下例两处路径分别指向适配器模块和已安装的 MCP 根目录。文件 URI 中的空格要编码为 %20。
 
 ```json
-[{"insert":[{"id":"henubci-inline","name":"file:///absolute/path/henubci-dsh/index.mjs","config":{"root":"/absolute/path/HenuBCI-MCP-v0.11.0.dev1"}}]}]
+[{"insert":[{"id":"henubci-inline","name":"file:///absolute/path/henubci-dsh/index.mjs","config":{"root":"/absolute/path/HenuBCI-MCP-v0.11.0"}}]}]
 ```
 
 仅在独立测试配置里加载补丁。插件提供配对、核对、状态和断开四个工具，调用内置 `userQuestions` 服务，绑定原发起对话。禁止子代理代答、自由文本作答、无交互后台或自动应答插件。没有可信提问界面时不要配对。首次启动时确认加载了配套 MCP 任务服务，且插件根目录与已登录服务一致。

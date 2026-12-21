@@ -1,6 +1,6 @@
 <div align="center">
 
-# HenuBCI MCP · v0.11.0.dev1 开发版
+# HenuBCI MCP · v0.11.0
 
 **在 AI 客户端或终端准备任务、分组、附件、工作记录、课表及消息操作，由本人在可信客户端、独立终端或网站逐项确认。**
 
@@ -17,7 +17,7 @@
 
 [实验资料与报告](docs/LOCAL11.md) · [版本切换与回滚](docs/LOCAL11.md#rollback) · [本人确认](docs/INLINE.md)
 
-**macOS / Linux · Python 3.11+ · 本机 stdio**　开发版默认 45 项基础工具，任务模式共 88 项。
+**macOS / Linux · Python 3.11+ · 本机 stdio**　默认 45 项基础工具，任务模式共 88 项。
 
 [个人业务、组合操作与终端示例](docs/BUSINESS.md) · [网站能力对照](docs/CAPABILITIES.md) · [远程身份核验与限制](docs/REMOTE-AUTH.md)
 
@@ -27,31 +27,31 @@
 
 ## 从 MCP 市场安装
 
-[稳定版 v0.8.0 的 5 个模板和 4 份参考资料](docs/GUIDES.md) · [LobeHub 一键模拟体验](https://lobehub.com/mcp/lizhuofan-curry-henubci-mcp)
+[稳定版 v0.11.0 的 5 个模板和 4 份参考资料](docs/GUIDES.md) · [LobeHub 一键模拟体验](https://lobehub.com/mcp/lizhuofan-curry-henubci-mcp)
 
 安装 uv 后可用下面的命令启动模拟 stdio 服务。首次联网下载，固定使用稳定版，无需账号。查询本人数据请按下方步骤安装到独立目录。
 
 ```sh
-uvx --isolated --python 3.12 --from henubci-mcp@https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.8.0/HenuBCI-MCP-v0.8.0.zip henubci-mcp --demo
+uvx --isolated --python 3.12 --from henubci-mcp@https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.11.0/HenuBCI-MCP-v0.11.0.zip henubci-mcp --demo
 ```
 
 [最新稳定版和安装包](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest) · [官方 Registry 最新版本](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.lizhuofan-curry%2Fhenubci-mcp/versions/latest) · [维护者发布与自动同步](docs/RELEASE-SYNC.md)
 
-以下以 v0.8.0 为例，安装时以最新正式 Release 为准。市场条目可能滞后。每位使用者在自己的 Mac 或 Linux 电脑上安装，本地运行，不提供公共远程地址。
+以下以 v0.11.0 为例，安装时以最新正式 Release 为准。市场条目可能滞后。每位使用者在自己的 Mac 或 Linux 电脑上安装，本地运行，不提供公共远程地址。
 
-**可选 MCPB 安装**　支持 MCPB 0.4 和 uv 的客户端可在[稳定版发布页](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)下载同名 `.mcpb` 和 `.mcpb.sha256`。把示例版本号替换成下载的版本号，在下载目录用 `shasum -a 256 -c HenuBCI-MCP-v0.8.0.mcpb.sha256` 校验，Linux 可用 `sha256sum -c`。导入后默认启用本人查询。客户端须能找到 uv，首次运行需要安装 Python 3.12 及锁定的依赖。请在客户端实际安装的扩展目录内运行 `uv run --locked --python 3.12 control_center.py` 并保持窗口开启。该目录应仅本人可读写和进入（700）。如果无法定位、设置权限或写入，建议使用稳定版 ZIP。更新或卸载前先备份个人文件，不要分享用过的安装目录。
+**可选 MCPB 安装**　支持 MCPB 0.4 和 uv 的客户端可在[稳定版发布页](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)下载同名 `.mcpb` 和 `.mcpb.sha256`。把示例版本号替换成下载的版本号，在下载目录用 `shasum -a 256 -c HenuBCI-MCP-v0.11.0.mcpb.sha256` 校验，Linux 可用 `sha256sum -c`。导入后默认启用本人查询。客户端须能找到 uv，首次运行需要安装 Python 3.12 及锁定的依赖。请在客户端实际安装的扩展目录内运行 `uv run --locked --python 3.12 control_center.py` 并保持窗口开启。该目录应仅本人可读写和进入（700）。如果无法定位、设置权限或写入，建议使用稳定版 ZIP。更新或卸载前先备份个人文件，不要分享用过的安装目录。
 
-| v0.8.0 使用方式 | 控制中心 | 客户端启动参数 |
+| v0.11.0 使用方式 | 控制中心 | 客户端启动参数 |
 | --- | --- | --- |
 | 离线体验 | 无需登录 | `server.py --demo`，仅模拟数据 |
-| 本人查询 | 在同一安装目录登录并保持开启 | `server.py`，43 项基础工具 |
-| 任务预览 | 用 `--tasks` 启动并登录 | `server.py --tasks`，共 54 项，网站确认后查回执 |
+| 本人查询 | 在同一安装目录登录并保持开启 | `server.py`，45 项基础工具 |
+| 任务预览 | 用 `--tasks` 启动并登录 | `server.py --tasks`，共 88 项，本人确认后查回执 |
 
-客户端命令使用安装目录下 `.venv/bin/python` 的绝对路径，参数中的 `server.py` 也要使用绝对路径。登录仅在本机控制中心完成。请勿把密码或 Cookie 写入客户端配置。下文介绍 main 分支的开发功能。
+客户端命令使用安装目录下 `.venv/bin/python` 的绝对路径，参数中的 `server.py` 也要使用绝对路径。登录仅在本机控制中心完成。请勿把密码或 Cookie 写入客户端配置。
 
-## 🧪 在独立目录试用开发版
+## 📦 安装与离线体验
 
-以下命令适用于当前开发分支。稳定版用户请保留原目录和客户端配置。
+先保留原目录和客户端配置。下载并校验正式版 ZIP，解压后在新目录中运行以下命令。
 
 ```sh
 ./安装.command
@@ -83,7 +83,7 @@ uvx --isolated --python 3.12 --from henubci-mcp@https://github.com/lizhuofan-cur
 
 ## 🔐 在对话里核对草稿
 
-开发版新增[对话内单选确认](docs/INLINE.md)。装有桌面组件可双击 `对话配对.command`，独立登录后对照两边的三组字符，无需手抄。也可用 `pair --inline` 手输配对码。成功后，可在支持的对话框里选择确认、拒绝或暂不处理。适用于布置、分工、提交和验收。Codex、反重力 ACP、DSH 的接入方式与实测范围见指南。
+v0.11.0 支持[对话内单选确认](docs/INLINE.md)。装有桌面组件可双击 `对话配对.command`，独立登录后对照两边的三组字符，无需手抄。也可用 `pair --inline` 手输配对码。成功后，可在支持的对话框里选择确认、拒绝或暂不处理。适用于布置、分工、提交和验收。Codex、反重力 ACP、DSH 的接入方式与实测范围见指南。
 
 在支持 MCP 表单的客户端中，配对后可逐项核对任务及预计影响。先在第二个终端运行 `./henubci.command pair`，独立登录并按提示核对配对码。仅限信任客户端且确保每次都由本人填写表单时启用。可选 `pair --quick` 仅简化新增本人工作记录、标记已读两类单项操作，仍需本人勾选。关闭配对窗口即可停止。没有表单时，请使用终端 `decide` 或网站。
 
