@@ -83,7 +83,7 @@ sequenceDiagram
 
 ## v0.9.0-rc.1 可配置的资源端
 
-[ASGI 工厂](../henubci_mcp/remote.py) 与上面的模拟发证服务分开。只提供 `get_remote_identity`，返回绑定成员编号。它不读取本机登录文件，不加载 83 个本机工具，未接入正式账号权限或远程业务写入。
+[ASGI 工厂](../henubci_mcp/remote.py) 与上面的模拟发证服务分开。只提供 `get_remote_identity`，返回绑定成员编号。它不读取本机登录文件，不加载 88 个本机工具，未接入正式账号权限或远程业务写入。
 
 授权服务须预先注册资源服务器和调用方，支持 HTTPS、Basic 客户端认证和访问令牌内省。资源端每请求查询一次，拒绝重定向、超时、非活动令牌、签发方或受众不符、错误客户端、未绑定主体及过期授权。本站要求单一受众，且内省返回 iss、sub、client_id、aud、exp、active、明确的 Bearer token_type 和包含 mcp:identity 的 scope。资源端拒绝缺少令牌类型以及携带 cnf 的发送方绑定令牌。服务端应只对访问令牌返回有效，禁止把刷新令牌当访问令牌。协议参考 [RFC 7662](https://www.rfc-editor.org/rfc/rfc7662.html) 和 [MCP 授权规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)。
 

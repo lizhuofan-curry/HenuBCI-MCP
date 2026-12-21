@@ -56,7 +56,7 @@ class TestInteraction(unittest.TestCase):
 
     def test_only_paired_host_can_answer(self):
         tools = {t.name: t for t in make_server(tasks=True)._tool_manager.list_tools()}
-        self.assertEqual(len(tools), 83)
+        self.assertEqual(len(tools), 88)
         self.assertFalse(
             set(INTERACTIVE)
             & {t.name for t in make_server()._tool_manager.list_tools()}

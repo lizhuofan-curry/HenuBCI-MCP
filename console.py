@@ -6,6 +6,8 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 labels = {
+    "search_knowledge": "🔎 知识检索与引用",
+    "generate_activity_report": "📊 个人及协作报告",
     "get_week_schedule": "📚 教学周课表",
     "get_task_calendar": "📅 任务日历",
     "find_meeting_slots": "👥 组会推荐",
@@ -65,6 +67,14 @@ def params(name, demo):
     if name == "get_work_history":
         return dict(start=input("起日 YYYY-MM-DD："), end=input("止日 YYYY-MM-DD："),
                     cursor=input("续查 nextCursor（首页留空）："))
+    if name == "search_knowledge":
+        return dict(keyword=input("检索词："), task_ids=list(map(int,input("指定任务编号，最多3项：").split())),
+                    cursor=input("续查游标，首页留空：").strip() or None)
+    if name == "generate_activity_report":
+        return dict(period=input("week 周报 / month 月报：") or "week",
+                    audience=input("personal 个人 / team 指定任务汇总：") or "personal",
+                    day=input("日期 YYYY-MM-DD，留空今天：") or None,
+                    task_ids=list(map(int,input("任务编号，空格分隔，最多3项：").split())) or None)
     if name == "get_weekly_activity":
         args = {}
         if value := input("周内日期 YYYY-MM-DD（回车本周）："):
@@ -249,6 +259,8 @@ async def main(demo, interactive=False):
                 if not result.isError
                 else result.content[0].text
             )
+            if result.isError:
+                raise SystemExit(1)
             return
         automatic = demo and not interactive
         queue = names.copy() if automatic else []

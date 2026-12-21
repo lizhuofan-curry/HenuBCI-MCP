@@ -36,6 +36,18 @@ def source_files(root):
                 "Unsafe input: " + key)
         dest[key] = path.read_bytes()
     require(BASE <= app.keys(), "Incomplete tag contents")
+    # Older stable tags have no launcher, pairing shortcut or license files.
+    for name in ("版本管理.command", "安装.command", "对话配对.command", "versions.py",
+                 "desktop_wheel.py", "antigravity_acp.py", "inline_demo.py", "LICENSE", "NOTICE"):
+        if name not in paths:
+            continue
+        path = root / name
+        require(path.is_file() and not path.is_symlink(), "Unsafe input: " + name)
+        target = "docs/" + name + ".md" if name in ("LICENSE", "NOTICE") else name
+        app[target] = path.read_bytes()
+        if target != name and "README.md" in extras:
+            extras["README.md"] = extras["README.md"].replace(
+                f"({name})".encode(), f"({target})".encode())
     return app, extras
 
 

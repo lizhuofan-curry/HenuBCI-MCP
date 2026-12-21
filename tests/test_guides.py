@@ -34,6 +34,17 @@ class Guides(unittest.IsolatedAsyncioTestCase):
                     bodies.append(body)
                 self.assertEqual(len(set(bodies)), 4)
 
+    async def test_templates_respect_session_visibility(self):
+        for opts, expected in [
+            ({"profile":"reports"}, {"weekly_report"}),
+            ({"profile":"research"}, set()),
+            ({"profile":"delivery","tasks":True}, {"task_review"}),
+            ({"dynamic":True}, set()),
+        ]:
+            server = make_server(**opts)
+            self.assertEqual({p.name for p in await server.list_prompts()}, expected)
+            self.assertEqual(len(await server.list_resources()), 4)
+
     async def test_prompt_input_bounds(self):
         mcp = make_server()
         for name, arg, low, high in [("deadline_analysis", "days", 1, 31),

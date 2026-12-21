@@ -20,7 +20,7 @@ from server import call_local
 from service import VERSION, TOOLS, Problem, diagnostics, dispatch, today
 from henubci_mcp.runtime.tool_metrics import DB
 from henubci_mcp.tasks.workflows import baseline_folder
-from henubci_mcp.runtime.updates import latest, stage, version, REPO
+from henubci_mcp.runtime.updates import latest, stage, version, REPO, install_dependencies
 
 
 def tag(icon, label):
@@ -73,7 +73,7 @@ def updates():
         if not uv:
             print("请在新目录中安装 uv 后运行 uv sync --locked。")
             return
-        subprocess.run([uv, "sync", "--locked", "--no-build"], cwd=target, check=True, timeout=180)
+        install_dependencies(uv, target)
         print("已并排安装。退出当前登录后，从新目录重新登录，并将客户端路径指向新目录。")
 
 

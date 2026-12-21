@@ -1,0 +1,8 @@
+{
+  "name": "henubci-dsh-inline",
+  "private": true,
+  "type": "module",
+  "main": "index.mjs",
+  "engines": { "node": ">=22" },
+  "dependencies": { "@modelcontextprotocol/client": "2.2.0" }
+}

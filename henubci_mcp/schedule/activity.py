@@ -57,13 +57,13 @@ def work_history(q, start, end, cursor):
                 scope="北京时间。以当前记录的创建、最后更新、完成时间筛选，状态为当前值。返回空页仍须检查 nextCursor。")
 
 
-def submission_events(q, tid, start, end, until):
+def submission_events(q, tid, start, end, until, *, team=False):
     events = []
     cursor = None
     seen = set()
     for _ in range(4):
         if monotonic() >= until:
-            raise Problem("周报查询时间过长，请缩小任务范围后重试。")
+            raise Problem("报告查询时间过长，请缩小任务范围后重试。")
         data = q._snapshot(tid, None, cursor)
         if cursor is None:
             round_id = data["round"]["id"]
@@ -74,7 +74,7 @@ def submission_events(q, tid, start, end, until):
             if ident in seen or (cursor and ident >= cursor):
                 raise Problem("成果分页重复。")
             seen.add(ident)
-            if not s["mine"]:
+            if not team and not s["mine"]:
                 continue
             ref = dict(taskId=tid, **select(s, "id roundId roundNumber version"))
             if start <= stamp(s["createdAt"]).date() <= end:
@@ -88,6 +88,10 @@ def submission_events(q, tid, start, end, until):
             break
         if not data["submissions"] or cursor != data["submissions"][-1]["id"]:
             raise Problem("成果分页中断。")
+    if team:
+        for event in events:
+            event.pop("feedback", None)
+            event.pop("excerpt", None)
     return events, cursor
 
 
@@ -99,6 +103,10 @@ def weekly(q, day, task_ids):
     day = day or now().date()
     start = day - timedelta(days=day.weekday())
     end = start + timedelta(days=6)
+    return period_report(q, start, end, task_ids, "工作周报")
+
+
+def period_report(q, start, end, task_ids, heading):
     until = monotonic() + 40
     works, events, remaining = [], [], []
     cursor = None
@@ -130,11 +138,11 @@ def weekly(q, day, task_ids):
     counts = dict(records=len(works), completedWork=completed, submissions=len(submitted), reviews=len(reviews),
                   approved=sum(r["status"] == "approved" for r in reviews),
                   returned=sum(r["status"] == "returned" for r in reviews))
-    draft = [f"工作周报草稿 · {start} 至 {end}（北京时间）",
+    draft = [f"{heading}草稿 · {start} 至 {end}（北京时间）",
              "任务范围：" + ("、".join(f"#{t}" for t in ids) or "未指定，未统计成果和验收")]
     if remaining:
         draft.append("部分数据未读完，仅汇总下列已核验记录。")
-    draft.append(f"工作记录 {len(works)} 项 · 其中本周完成 {completed} 项")
+    draft.append(f"工作记录 {len(works)} 项 · 其中期间完成 {completed} 项")
     for w in works:
         kinds = {"createdAt": "创建", "updatedAt": "最后更新", "completedAt": "完成"}
         actions = "、".join(kinds[e["kind"]] + e["at"][:10] for e in w["events"])

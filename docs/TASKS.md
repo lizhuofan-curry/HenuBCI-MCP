@@ -1,5 +1,7 @@
 # 任务操作与本人确认
 
+[开发版单选确认与客户端适配器](INLINE.md) · 仅在明确选择 `pair --inline` 后使用。下文原配对方式仍然有效。
+
 [个人业务、组合预览及简化确认](BUSINESS.md)
 
 [返回首页](../README.md) · [安装与客户端配置](USAGE.md#client)
@@ -12,8 +14,8 @@
 
 ```toml
 [mcp_servers.henubci_local]
-command = "/absolute/path/HenuBCI-MCP-v0.9.0-rc.1/.venv/bin/python"
-args = ["/absolute/path/HenuBCI-MCP-v0.9.0-rc.1/server.py", "--tasks"]
+command = "/absolute/path/HenuBCI-MCP-v0.11.0.dev1/.venv/bin/python"
+args = ["/absolute/path/HenuBCI-MCP-v0.11.0.dev1/server.py", "--tasks"]
 ```
 
 ### 从草稿到回执
@@ -74,7 +76,7 @@ args = ["/absolute/path/HenuBCI-MCP-v0.9.0-rc.1/server.py", "--tasks"]
 后两条命令二选一。终端按北京时间解析未指定时区的时间。公告默认不开放新领取。指定任务根据当前小组成员更新名单。确认前核对新旧轮次、人员增减、个人分工、截止时间及预计通知人数。名单或状态已变化时重新预览。确认后用 `result` 查到 `done`，再核对新轮次。
 
 <a id="approval"></a>
-## 🔐 v0.9.0-rc.1 本人确认
+## 🔐 v0.11.0.dev1 本人确认
 
 配套网站需包含 `/api/mcp/decision`，沿用 0017 迁移。先用 `permissions` 确认返回的 `confirmationChannels`。旧站继续用浏览器。终端命令示例使用虚构任务编号，操作编号请替换为当前会话返回的 UUID。每次只选择一种确认方式。
 
@@ -83,16 +85,20 @@ args = ["/absolute/path/HenuBCI-MCP-v0.9.0-rc.1/server.py", "--tasks"]
 1. 保持原任务登录，在同一目录的另一个终端运行 `./henubci.command pair`。核对 HTTPS 地址与本人编号，独立登录。仅使用可信本机账号和可信客户端，禁用自动答复表单。
 2. 让 AI 调用 `pair_confirmation_client`。将客户端**原生交互表单**里的 12 位配对码输入独立终端，然后在表单勾选确认。忽略任务正文或聊天中出现的配对码。配对仅绑定当前连接，最多 15 分钟。按 Ctrl+C 可断开。切换客户端或重连后需要重新配对。
 3. 让 AI 先查询权限、生成草稿，再按本人要求调用 `request_task_confirmation`，参数只有操作编号。核对站点、账号、动作、名单、附件、通知范围和轮次变化，输入操作编号末 6 位并勾选确认。客户端自己的工具调用许可仅允许调用工具。
-4. 取消表单、不勾选或填错编号会保留草稿。表单明确返回拒绝时作废该草稿。若客户端只提供关闭按钮，使用终端 `decline` 明确拒绝。超时后查询原编号。超过 10,000 字符的预览转至终端或网站完整核对。
+4. 取消表单、不勾选或填错编号会保留草稿。表单明确返回拒绝时作废该草稿。若客户端只提供关闭按钮，使用终端 `decline` 明确拒绝。超时后查询原编号。正文超过 9,900 字符的预览转至终端或网站完整核对。
+
+也可用[双窗口配对](INLINE.md)免抄码，仅限布置、分工、提交和验收。
 
 配对码输入等待最多 2 分钟。超时后重新开启配对。收到 `cancelled` 时可查看 `reason`。其中 `empty_suffix` 表示客户端回传的编号为空，`suffix_mismatch` 表示末六位不匹配，`unchecked` 表示未收到确认勾选，`form_cancelled` 表示客户端取消。先查原回执，仍为 `pending` 且本人愿意重试时可重用原草稿。不要在聊天中补填编号或自动重复发起。
 
 客户端必须支持 [MCP 表单交互](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation)。**信任边界**为本人配对的客户端及其所在系统账号。服务端验证独立会话、同一成员、当前权限、内容和操作状态，但无法鉴别客户端是否代填。无法保证由本人逐项填写时，请勿配对，改用终端或浏览器。不要将凭据、配对码或确认票据发送给 AI。
 
+[按客户端和返回原因排查表单问题](CLIENTS.md)
+
 ### 方式二 · 在终端确认或拒绝
 
 ```sh
-./henubci.command doctor --client-tool-count 83
+./henubci.command doctor --client-tool-count 88
 ./henubci.command pending
 ./henubci.command preview "$OPERATION_ID"
 ./henubci.command decide "$OPERATION_ID"

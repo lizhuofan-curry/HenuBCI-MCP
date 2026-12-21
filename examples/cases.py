@@ -4,7 +4,8 @@ from examples.demo import FILE, SECOND, RESULT
 
 def cases():
     ref={"task_id":7,"file_id":FILE}
-    return {"get_daily_briefing":{}, "get_deadline_overview":{}, "get_task_timeline":{"task_id":7},
+    return {"search_knowledge":{"keyword":"实验","task_ids":[7]},
+      "generate_activity_report":{"period":"month","task_ids":[7]},"get_daily_briefing":{}, "get_deadline_overview":{}, "get_task_timeline":{"task_id":7},
       "get_task_progress":{"task_id":7},"get_task_changes":{"task_id":7},
       "get_task_notifications":{"task_id":7},"search_all_attachments":{"task_ids":[7,9],"keyword":"实验"},
       "compare_attachments":{"left":ref,"right":{"task_id":9,"file_id":SECOND}},
@@ -12,7 +13,7 @@ def cases():
       "get_work_record_detail":{"work_id":5},"get_week_schedule":{"week":1},
       "get_task_calendar":{},"get_weekly_activity":{"task_ids":[7]},
       "find_meeting_slots":{"member_ids":[2]},"plan_task_slots":{"task_ids":[7]},
-      "diagnose_connection":{"client_tool_count":43}, "get_task_full_context":{"task_id":7},
+      "diagnose_connection":{"client_tool_count":45}, "get_task_full_context":{"task_id":7},
       "search_tasks":{"keyword":"周报"}, "compare_task_versions":{"task_id":7,"left_id":1,"right_id":4},
       "read_attachment_text":{"task_id":7,"file_id":FILE},
       "search_attachment_content":{"task_id":7,"file_id":FILE,"keyword":"表格"},

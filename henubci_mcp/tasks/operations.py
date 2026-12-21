@@ -226,6 +226,12 @@ class Actions:
         }
 
     @task_tool
+    def get_delivery_plan(self, task_id: ID) -> dict:
+        """只读当前轮和权限，给出可提交、分工、领取和逐版本验收建议。无预览、无执行。"""
+        from .coordination import delivery
+        return delivery(self, task_id)
+
+    @task_tool
     def get_task_actions(self, task_id: ID) -> dict:
         """查当前任务可提交、分配、验收、完成和重开权限及本人可验收的最新版编号。先检查名单。"""
         return send(self, "actions", taskId=task_id)
