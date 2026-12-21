@@ -3,9 +3,13 @@
 from pathlib import Path
 import plistlib
 import sys
+import tomllib
 
 
 def create(root, demo):
+    project = tomllib.loads(Path(__file__).with_name("pyproject.toml").read_text(encoding="utf-8"))
+    version = project["project"]["version"].split("-", 1)[0].split(".", 3)
+    major, minor, patch = map(int, version[:3])
     name = "HenuBCI 离线演示" if demo else "HenuBCI 控制中心"
     key = "demo" if demo else "desktop"
     app = root / (name + ".app")
@@ -21,8 +25,8 @@ def create(root, demo):
                 CFBundlePackageType="APPL",
                 CFBundleExecutable="HenuBCI",
                 CFBundleIdentifier="org.henubci.mcp." + key,
-                CFBundleVersion="90.0.1",
-                CFBundleShortVersionString="0.10.0",
+                CFBundleVersion=f"{max(1, major * 1000 + minor * 10)}.{patch}.1",
+                CFBundleShortVersionString=f"{major}.{minor}.{patch}",
                 LSUIElement=True,
                 NSHighResolutionCapable=True,
                 LSMultipleInstancesProhibited=True,
