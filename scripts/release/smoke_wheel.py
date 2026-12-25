@@ -16,7 +16,9 @@ async def check(command, args, cwd):
         tools = (await client.list_tools()).tools
         assert len(tools) == 45 and not any(t.name.startswith("prepare_") for t in tools)
         assert len((await client.list_prompts()).prompts) == 5
-        assert len((await client.list_resources()).resources) == 4
+        resources = {str(r.uri) for r in (await client.list_resources()).resources}
+        guides = {"start-here", "briefing", "tasks", "workflow", "permissions"}
+        assert resources == {"henubci://guide/" + key for key in guides}
         reply = await client.call_tool("get_daily_briefing", {})
         assert not reply.isError and reply.structuredContent["source"] == "模拟数据"
 
