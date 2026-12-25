@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+import os
 import re
 import subprocess
 import sys
@@ -10,7 +11,7 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-from common import NAME, URL, asset_url, demo_args, lobe_manifest, require, save_json, sha, stem, version
+from common import channels, NAME, URL, asset_url, demo_args, lobe_manifest, require, save_json, sha, stem, version
 
 TEMPLATES = Path(__file__).resolve().parents[2]
 BASE = set(("server.py control_center.py henubci.py service.py console.py connect.py "
@@ -48,6 +49,9 @@ def source_files(root):
         if target != name and "README.md" in extras:
             extras["README.md"] = extras["README.md"].replace(
                 f"({name})".encode(), f"({target})".encode())
+    # Hatch requires the project readme when the bundled project is built.
+    if "readme" in tomllib.loads(app["pyproject.toml"].decode())["project"]:
+        app["README.md"] = extras.pop("README.md")
     return app, extras
 
 
@@ -82,7 +86,9 @@ async def inspect_tools(root, ver, flag=None, args=None):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
     if args:
-        params = StdioServerParameters(command="uvx", args=args, cwd=str(root))
+        uv_env = {k: os.environ[k] for k in ("UV_CACHE_DIR","UV_OFFLINE","UV_TOOL_DIR","UV_TOOL_BIN_DIR")
+                  if k in os.environ}
+        params = StdioServerParameters(command="uvx", args=args, cwd=str(root), env=uv_env)
     else:
         params = StdioServerParameters(command=sys.executable,
                                        args=[str(root / "server.py")] + ([flag] if flag else []))
@@ -147,7 +153,7 @@ def build(root, out, ver):
     record.update(version=ver, websiteUrl=homepage)
     record["packages"] = [{"registryType": "mcpb", "identifier": asset_url(ver, bundle.name),
                            "fileSha256": digest, "transport": {"type": "stdio"}}]
-    save_json(out / "server.json", record)
+    save_json(out / "server.json", channels(record, ver))
     print(f"v{ver} · {len(tools)} default · {len(tasks[0])} task mode · {len(prompts)} prompts · {len(resources)} resources · {digest}")
 
 

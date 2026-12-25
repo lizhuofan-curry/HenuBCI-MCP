@@ -1,5 +1,6 @@
 """Typed personal changes and non-recursive, bounded workflow drafts."""
 
+from .language import DeadlineValue
 from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -80,7 +81,7 @@ class Create(Roster):
     action: Literal["create"]
     title: Title
     description: Body
-    deadline: str | None = None
+    deadline: DeadlineValue | None = None
     delivery: Literal["individual", "shared"] = "individual"
 
     def wire(self):
@@ -127,7 +128,7 @@ class Review(Strict):
 class Deadline(Strict):
     action: Literal["deadline"]
     task_id: Id
-    deadline: str | None
+    deadline: DeadlineValue | None
 
     def wire(self):
         return dict(action=self.action, taskId=self.task_id, deadline=self.deadline)
@@ -192,7 +193,7 @@ class GroupChange(Strict):
 class Replacement(Roster):
     title: Title
     description: Body
-    deadline: str | None
+    deadline: DeadlineValue | None
     capacity: Annotated[int, Field(ge=1, le=1000)] | None
     kind: Literal["assigned", "announcement"]
     delivery: Literal["individual", "shared"]

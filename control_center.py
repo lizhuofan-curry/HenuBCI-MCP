@@ -6,7 +6,6 @@ from pathlib import Path
 import json
 import shlex
 from henubci_mcp.tasks.operations import TASK_TOOLS
-from henubci_mcp.tasks.interactive import INTERACTIVE
 import os
 import sqlite3
 import subprocess
@@ -79,7 +78,10 @@ def updates():
 
 class Center:
     def __init__(self, demo=False, tasks=False):
-        self.tasks = tasks and not demo
+        # The interactive local login is one combined bridge.  ``tasks`` stays
+        # in the constructor for old callers, but no longer changes the login
+        # flow.  Demo data remains read-only by definition.
+        self.tasks = not demo
         self.demo = demo
         self.stack = ExitStack()
         self.owned = None
@@ -126,8 +128,8 @@ class Center:
         )
         print(f"  登录状态  {label}    网站  {site}    基础工具  {len(TOOLS)} 项")
         print("  登录程序 ", status.get("version") or "—", "   OCR ", d["ocrEngine"] or "未启用")
-        if self.tasks:
-            print("  任务预览模式 · 另有", len(TASK_TOOLS)+len(INTERACTIVE), "项任务工具，须本人独立确认。")
+        if self.tasks and status.get("taskProposals"):
+            print("  统一连接 · 查询和草稿共用本次登录。", "已授权对话布置任务和公告。" if status.get("chatDelegated") else "执行须本人独立确认。")
         if status["connected"]:
             info = self.call("get_cache_status")
             print(
@@ -168,7 +170,8 @@ class Center:
             self.owned = None
             print("已关闭本机连接。")
         if command != "7":
-            self.owned = self.stack.enter_context(session(tasks=True) if self.tasks else session())
+            # Local login is a single bridge for queries and task summaries.
+            self.owned = self.stack.enter_context(session())
 
     def cache(self):
         print(json.dumps(self.call("get_cache_status"), ensure_ascii=False, indent=2))
@@ -220,8 +223,6 @@ class Center:
             print("消息与组合  read-notices · delete-notices · workflow · pair --quick")
             print("核对  doctor · pair · pending · preview · decide · decline · result · wait · history")
             print("示例  actions 7   |   submit 7 --body '实验已完成'   |   create --help")
-            if not self.tasks:
-                print("若登录服务未启用预览，请退出旧登录，用 control_center.py --tasks 启动并按 1 登录。")
             args = shlex.split(input("输入命令，回车返回："))
             if args and args[0] in COMMANDS:
                 try:

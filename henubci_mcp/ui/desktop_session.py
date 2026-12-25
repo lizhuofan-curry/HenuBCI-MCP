@@ -38,7 +38,7 @@ class DesktopSession:
             self.mock.client.close()
             self.mock = None
 
-    def start(self, origin, user, password):
+    def start(self, origin, user, password, chat=False):
         if self.demo or self.stack:
             raise Problem("请先退出当前会话。")
         origin = trusted_origin(origin)
@@ -57,7 +57,8 @@ class DesktopSession:
                 )
             )
             stack.callback(sign_out, client)
-            queries = login(client, user, password)
+            queries = login(client, user, password, chat=chat)
+            queries.task_proposals = True
             stack.enter_context(bridge(queries))
             self.stack = stack.pop_all()
 

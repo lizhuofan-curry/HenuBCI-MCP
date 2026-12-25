@@ -233,10 +233,11 @@ def read_document(raw, ext, start, offset, limit, ocr, keyword=None):
 
 
 if __name__ == "__main__":
-    import resource
-    resource.setrlimit(resource.RLIMIT_CPU,(12,13))
+    if sys.platform != "win32":
+        import resource
+        resource.setrlimit(resource.RLIMIT_CPU,(12,13))
     if sys.platform.startswith("linux"):
         resource.setrlimit(resource.RLIMIT_AS,(1024**3,1024**3))
     args = json.loads(sys.stdin.buffer.readline(4096))
     out = extract(sys.stdin.buffer.read(),*args)
-    print(json.dumps(out,ensure_ascii=False))
+    sys.stdout.buffer.write(json.dumps(out, ensure_ascii=False).encode("utf-8"))

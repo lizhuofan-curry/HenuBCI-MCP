@@ -177,7 +177,7 @@ class Laboratory:
             ),
         )
 
-        @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+        @server.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True))
         async def list_my_tasks() -> dict[str, object]:
             """仅查询授权成员本人的模拟任务。"""
             auth = get_access_token()

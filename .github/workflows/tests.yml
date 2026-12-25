@@ -20,3 +20,23 @@ jobs:
       - run: .venv/bin/python -m unittest discover -s scripts/release -v
       - run: .venv/bin/python -IB .github/package.py "$RUNNER_TEMP/henubci-dist"
       - run: cd "$RUNNER_TEMP/henubci-dist" && sha256sum -c *.sha256
+  portable:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+        python: ['3.11', '3.13']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install build
+      - run: python -m build
+      - run: python -c "import glob,subprocess,sys; subprocess.check_call([sys.executable,'-m','pip','install',*glob.glob('dist/*.whl')])"
+      - run: python -I scripts/release/smoke_wheel.py
+      - run: python -m unittest mobile.test_gateway

@@ -19,6 +19,7 @@ from time import monotonic
 import httpx
 
 from henubci_mcp.attachments.local_files import Problem
+from .summary import LABELS
 
 PAIR = ".approval.sock"
 TTL = 900
@@ -26,35 +27,6 @@ INLINE_ACTIONS = ("create", "assign", "submit", "review")
 QUICK_ACTIONS = ("workCreate", "notificationsRead")
 MAX_FILE = 10 * 1024 * 1024
 UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
-LABELS = {
-    "scheduleImport": "覆盖本人当学期课表并生成历史版本",
-    "group": "管理小组",
-    "replaceTask": "综合编辑任务",
-    "cleanup": "永久删除本人未关联附件",
-    "workCreate": "新增工作记录",
-    "workUpdate": "修改工作记录",
-    "workDelete": "删除工作记录",
-    "courseCreate": "新增课程",
-    "courseUpdate": "修改课程",
-    "courseDelete": "删除课程",
-    "notificationsRead": "标记消息已读",
-    "notificationsDelete": "删除已读消息",
-    "workflow": "确认整组操作（全部成功才生效）",
-    "claim": "领取公告",
-    "close": "停止领取",
-    "edit": "修改任务",
-    "capacity": "修改人数上限",
-    "delivery": "切换交付方式",
-    "deadline": "调整截止时间",
-    "cancel": "撤销任务",
-    "create": "布置任务",
-    "assign": "替换名单",
-    "submit": "提交成果",
-    "review": "验收或退回",
-    "complete": "手动完成",
-    "reopen": "重新开启",
-    "upload": "上传未关联附件",
-}
 
 
 def visible(obj):
@@ -365,7 +337,7 @@ def grouped_code(code):
     return " ".join((code[:4], code[4:8], code[8:]))
 
 
-def serve_pair(approver, *, quick=False, inline=False, match=False):
+def serve_pair(approver, *, quick=False, inline=False, match=False, pair_path=None, ready=None, poll=None):
     """Accept one connection only, compare the host UI against this TTY, never reconnect."""
     if match:
         if quick:
@@ -375,10 +347,10 @@ def serve_pair(approver, *, quick=False, inline=False, match=False):
     with socket.socket(socket.AF_UNIX) as listener:
         listener.settimeout(120)
         try:
-            listener.bind(PAIR)
+            listener.bind(pair_path or PAIR)
         except OSError as exc:
             raise Problem("无法开启配对。请检查本目录权限及其他配对窗口。") from exc
-        marker = os.lstat(PAIR)
+        marker = os.lstat(pair_path or PAIR)
         try:
             listener.listen(1)
             if inline:
@@ -389,13 +361,15 @@ def serve_pair(approver, *, quick=False, inline=False, match=False):
                 "仅在本人可信、逐项弹窗且不会自动回答的 AI 客户端调用 pair_confirmation_client。",
                 flush=True,
             )
+            if ready:
+                ready(listener)
             conn, _ = listener.accept()
         finally:
-            if os.path.samestat(marker, os.lstat(PAIR)):
-                os.unlink(PAIR)
-        with conn, conn.makefile("rb") as stream:
+            if os.path.samestat(marker, os.lstat(pair_path or PAIR)):
+                os.unlink(pair_path or PAIR)
+        with conn, conn.makefile("rb", buffering=0 if poll else -1) as stream:
             try:
-                run_channel(approver, conn, stream, quick=quick, inline=inline, match=match)
+                run_channel(approver, conn, stream, quick=quick, inline=inline, match=match, poll=poll)
             except TimeoutError:
                 print("配对已到期，请重新配对。")
 
@@ -416,7 +390,7 @@ def read_pair_code(expires):
     return input().strip()
 
 
-def run_channel(approver, conn, stream, *, quick=False, inline=False, match=False):
+def run_channel(approver, conn, stream, *, quick=False, inline=False, match=False, poll=None):
     if match and (quick or not inline):
         raise Problem("双窗口配对仅限对话内核对。")
 
@@ -424,6 +398,12 @@ def run_channel(approver, conn, stream, *, quick=False, inline=False, match=Fals
         conn.sendall(json.dumps(data, ensure_ascii=False).encode() + b"\n")
 
     def receive():
+        if poll:
+            while True:
+                if monotonic() >= expires or not poll(expires):
+                    return ""
+                if select.select([conn], [], [], .15)[0]:
+                    break
         conn.settimeout(max(0.01, expires - monotonic()))
         line = stream.readline(512)
         if not line.endswith(b"\n") or monotonic() >= expires:

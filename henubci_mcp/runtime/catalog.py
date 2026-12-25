@@ -73,6 +73,7 @@ COMMANDS = {
     "wait": "wait_operation_result",
     "pair": "配对当前可信 AI 客户端",
     "decide": "独立登录并确认一项草稿",
+    "chat-decide": "decide_operation_in_chat",
     "decline": "拒绝一项草稿",
     "doctor": "diagnose_connection",
     "permissions": "get_my_permissions",
@@ -164,7 +165,7 @@ RECEIPTS = {
     "get_confirmation_status", "disconnect_confirmation_client",
     "get_my_permissions", "get_operation_preview", "get_operation_status",
     "wait_operation_result", "pair_confirmation_client", "request_task_confirmation",
-    "list_pending_operations",
+    "list_pending_operations", "decide_operation_in_chat",
 }
 TASKS = {
     "workflow": ("从当前轮权限到分工、提交、验收与回执", RECEIPTS | {
@@ -195,6 +196,17 @@ TASKS = {
     }),
     "receipts": ("核对草稿、原回执和历史", RECEIPTS | {"get_operation_history"}),
 }
+
+
+# Keep the full local query and draft surface without registering any form,
+# pairing or credential channel. Only receipt polling needs the interactive module.
+TASKS["chat"] = (
+    "查询、对话摘要与原回执，不使用卡片或配对",
+    set().union(*(tools for _, tools in QUERIES.values())) |
+    {name for _, tools in TASKS.values() for name in tools if name.startswith((
+        "prepare_", "get_operation_", "list_", "wait_operation_", "decide_operation_"
+    ))} | {"get_my_permissions", "get_delivery_plan", "get_task_actions"},
+)
 
 
 def groups_for(tasks):

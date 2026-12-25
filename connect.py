@@ -1,6 +1,7 @@
 """Interactive single-account bridge. Run separately, never as a model tool."""
 
 from contextlib import contextmanager
+from copy import copy
 import errno
 import fcntl
 import socket
@@ -10,6 +11,7 @@ import warnings
 import json
 import os
 import re
+import time
 from pathlib import Path
 import socketserver
 import stat
@@ -40,18 +42,28 @@ def explain_failure(exc):
     return "数据格式校验失败，请运行 doctor 并核对站点和客户端版本。"
 
 
-def login(client, username, password):
+def login(client, username, password, *, chat=False):
     try:
-        return _login(client,username,password)
-    except (httpx.HTTPError,ValueError,KeyError,TypeError) as exc:
+        return _login(client, username, password, chat)
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         raise Problem(explain_failure(exc)) from exc
 
 
-def _login(client, username, password):
-    r = client.post(
-        "/api/auth/sign-in/username",
-        json={"username": username, "password": password, "rememberMe": False},
-    )
+def _login(client, username, password, chat):
+    # Only retry connection establishment. A read/write failure may follow a
+    # successful login, and a failed subsequent GET must never replay credentials.
+    for attempt in range(3):
+        try:
+            r = client.post(
+                "/api/auth/sign-in/username",
+                headers={"x-henubci-delegate": "create"} if chat else {},
+                json={"username": username, "password": password, "rememberMe": False},
+            )
+            break
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            if attempt == 2:
+                raise
+            time.sleep(0.75 * (attempt + 1))
     if r.status_code == 429:
         raise Problem("登录尝试过于频繁，请稍后重试。")
     if r.status_code in (400,401,403):
@@ -68,6 +80,11 @@ def _login(client, username, password):
         client, member["id"], member.get("name"), root=Path(__file__).resolve().parent / "private"
     )
     # The all scope is restricted to the owner on the backend.
+    if chat:
+        grant = r.headers.get("x-henubci-chat-grant", "")
+        if re.fullmatch(r"\d{13}\.[0-9a-f]{64}", grant):
+            queries.chat_grant = grant
+            queries.chat_tickets = {}
     queries.list_work_records()
     return queries
 
@@ -82,7 +99,13 @@ class Handler(socketserver.StreamRequestHandler):
             self.wfile.write(b'{"error":"Request too large"}\n')
             return
         req = json.loads(raw)
-        result = dispatch(self.server.queries, req["name"], req["args"])
+        queries = self.server.queries
+        channel = req.get("chatClient")
+        if isinstance(channel, str) and re.fullmatch("[0-9a-f]{32}", channel) and getattr(queries, "chat_grant", None):
+            # Per-request context. The shared proof cache stays in this login process.
+            queries = copy(queries)
+            queries.chat_client = channel
+        result = dispatch(queries, req["name"], req["args"])
         self.wfile.write(json.dumps(result, ensure_ascii=False).encode() + b"\n")
 
 
@@ -180,7 +203,7 @@ def bridge(queries):
 
 
 @contextmanager
-def session(*, tasks=False):
+def session(*, tasks=True):
     with exclusive_login():
         origin = trusted_origin(
             os.environ.get("HENUBCI_ORIGIN") or input("可信的 HenuBCI 服务地址（https://域名）：")
@@ -188,8 +211,11 @@ def session(*, tasks=False):
         print("仅限本人。即将连接 " + origin + "。查询结果会提供给连接本机的 AI 客户端。")
         print("仅在信任本机同一系统账户下的程序、且数据允许提供给所选模型时继续。")
         if tasks:
-            print("本次允许 AI 和终端向网站发送任务、工作记录、消息、课程及组合操作草稿，网站不会自动执行。须本人在独立终端、已配对的可信客户端或浏览器中确认。")
-        if input("输入 YES 同意登录，其他输入取消：").strip() != "YES":
+            print("默认 YES 登录后可查询和提交草稿，执行须本人独立确认。")
+            print("可选 CHAT 授权 15 分钟。本机使用 chat 配置的 AI 可直接发布或拒绝本连接新建的任务和公告，可能通知成员。网站无法验证回复是否本人输入。退出登录即撤销。")
+        choice = input("输入 YES 登录，CHAT 登录并授权对话执行，其他输入取消：" if tasks else "输入 YES 同意登录，其他输入取消：").strip()
+        chat = tasks and choice == "CHAT"
+        if choice != "YES" and not chat:
             raise Problem("已取消登录。")
         username = input("本人学号：").strip()
         if not username or not username.isalnum():
@@ -202,7 +228,9 @@ def session(*, tasks=False):
             trust_env=False,
         ) as client:
             try:
-                queries = login(client, username, getpass.getpass("HenuBCI 密码（不回显）："))
+                queries = login(client, username, getpass.getpass("HenuBCI 密码（不回显）："), chat=chat)
+                if chat and not getattr(queries, "chat_grant", None):
+                    print("网站未开放对话执行。本次仅启用查询和草稿，执行仍需独立确认。")
                 queries.task_proposals = tasks
                 with bridge(queries) as server:
                     print("本人身份已核验，保持此窗口开启。按 Ctrl+C 关闭并退出本次登录。")
@@ -218,7 +246,10 @@ def session(*, tasks=False):
 
 def main():
     prepare_terminal()
-    with session(tasks=sys.argv[1:]==["--tasks"]):
+    # A local login now negotiates query and task-preview capabilities together.
+    # Keep the parameter for callers that explicitly need an isolated read-only
+    # session, while the user-facing login always uses the unified bridge.
+    with session(tasks=True):
         threading.Event().wait()
 
 

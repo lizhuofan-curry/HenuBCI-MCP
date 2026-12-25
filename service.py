@@ -10,13 +10,14 @@ from difflib import unified_diff
 from henubci_mcp.attachments.document_reader import read_document, ocr_engine
 from henubci_mcp.attachments import attachment_index
 from henubci_mcp.tasks import workflows
+from henubci_mcp.tasks.language import Day, Names, candidates, attendees
 from henubci_mcp.schedule import activity
 from henubci_mcp.schedule import planning
 from henubci_mcp.tasks.operations import TASK_TOOLS, dispatch_action
 from henubci_mcp.tasks import watchlist
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, validate_call
 
-from henubci_mcp.attachments.local_files import LocalFiles, Problem, MAX_BYTES, ALLOWED, PREVIEW
+from henubci_mcp.attachments.local_files import AccessProblem, LocalFiles, Problem, MAX_BYTES, ALLOWED, PREVIEW
 
 FileId = Annotated[str,Field(
             pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")]
@@ -25,7 +26,7 @@ Clock = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 TaskBatch = Annotated[list[ID], Field(min_length=1,max_length=3)]
 Section = Literal["todo", "due", "review"]
 TOOLS = {}
-VERSION = "0.11.0"
+VERSION = "0.13.0.dev4"
 TextQuery = Annotated[str,Field(min_length=1,max_length=100)]
 DocLimit = Annotated[int,Field(ge=1,le=20)]
 DocOffset = Annotated[int,Field(ge=0,le=10485760)]
@@ -38,11 +39,6 @@ class AttachmentRef(BaseModel):
     round_id: ID|None = None
     before: ID|None = None
 
-
-class AccessProblem(Problem):
-    def __init__(self, state, message):
-        self.state = state
-        super().__init__(message)
 
 def connection(state, message):
     return {"version":VERSION, "state":state, "connected":state=="connected", "message":message}
@@ -83,8 +79,13 @@ class Queries:
             return connection("offline", "服务连接失败，请检查网络后重试。")
         except (Problem, KeyError, ValueError, TypeError):
             return connection("unavailable", "暂时无法验证会话，请核对服务版本或稍后重试。")
-        return {**connection("connected", "已连接，可查询本人信息。"),
-                "taskProposals": bool(getattr(self, "task_proposals", False))}
+        enabled = bool(getattr(self, "task_proposals", False))
+        message = "已连接，可查询和提交草稿。执行须本人独立确认。" if enabled else "已连接，可查询本人信息。"
+        from henubci_mcp.tasks.operations import chat_active
+        delegated = enabled and chat_active(self)
+        if delegated:
+            message = "已登录。本机 chat 配置可在授权期内直接发布本连接新建的任务和公告。"
+        return {**connection("connected", message), "taskProposals": enabled, "chatDelegated": delegated}
 
     @tool
     def get_current_user(self) -> dict:
@@ -122,8 +123,7 @@ class Queries:
         name = name.strip()
         if not name or any(c in name for c in "%_\\") or any(c.isdigit() for c in name):
             raise Problem("请提供姓名，不要输入学号或通配符。")
-        rows = self._read("students", q=name)
-        return {"members":[fields(m,"id name") for m in rows if name.casefold() in m["name"].casefold()][:10]}
+        return {"members":candidates(self, "member", name)[:10]}
 
     def _week(self, day):
         cal = self._read("availability/query", {"weekday":1,"studentIds":[self.me]})
@@ -134,8 +134,8 @@ class Queries:
         return cal, week
 
     @tool
-    def get_my_schedule(self, day: date | None=None) -> dict:
-        """按北京时间查询本人课程。day 为 YYYY-MM-DD，省略查今天。"""
+    def get_my_schedule(self, day:Day | None=None) -> dict:
+        """按北京时间查询本人课程。支持 YYYY-MM-DD、明天、下周五，省略查今天。"""
         day = day or today()
         cal, week = self._week(day)
         rows = self._read(f"students/{self.me}/schedule",semester=int(cal["semester"]["id"]),week=week)
@@ -149,10 +149,13 @@ class Queries:
         return {"day":day.isoformat(),"week":week,"courses":courses}
 
     @tool
-    def find_common_free_time(self, day:date, member_ids:Annotated[list[ID],Field(min_length=1,max_length=15)],
+    def find_common_free_time(self, day:Day, member_ids:Annotated[list[ID],Field(min_length=1,max_length=15)]|None=None,
                               minimum_minutes:Annotated[int,Field(ge=0,le=720)]=0,
-                              basis:Literal["periods","net"]="periods") -> dict:
-        """按课表找本人和所选成员某日共同空闲，自动包含本人。组会用 net 在长课间分段，periods 沿用旧节次范围。不能保证无其他安排。"""
+                              basis:Literal["periods","net"]="periods", member_names:Names|None=None, group_names:Names|None=None) -> dict:
+        """按课表找本人和所选成员某日共同空闲，自动包含本人。组会用 net 在长课间分段，periods 沿用旧节次范围。不能保证无其他安排。可传 member_names 或 member_ids，并可添加 group_names。日期支持明天、下周五。"""
+        member_ids = attendees(self, member_ids, member_names, group_names)
+        if isinstance(member_ids, dict):
+            return member_ids
         cal, week = self._week(day)
         result=self._read("availability/query",{"studentIds":list(dict.fromkeys([self.me,*member_ids])),
             "weekday":day.isoweekday(),"week":week,"minimumMinutes":minimum_minutes})
@@ -167,10 +170,11 @@ class Queries:
         return {"day":row["date"],"ranges":[fields(x,"startTime endTime durationMinutes") for x in row["ranges"]]}
 
     @tool
-    def list_tasks(self, section:Section="todo", offset:Annotated[int,Field(ge=0,le=10000)]=0) -> dict:
-        """本人当前轮次 todo 待交、due 24小时内待交、review 待我验收。每页20条。"""
+    def list_tasks(self, section:Section="todo", offset:Annotated[int,Field(ge=0,le=10000)]=0, compact:StrictBool=False) -> dict:
+        """本人当前轮次 todo 待交、due 24小时内待交、review 待我验收。每页20条。只看标题和期限时用 compact，保留任务与轮次编号。"""
         data=self._read("my/workbench",section=section,offset=offset)
-        rows=[fields(r,"id title round_id deadline author_name submission_id status late") for r in data["rows"]]
+        keys = "id title round_id deadline" if compact else "id title round_id deadline author_name submission_id status late"
+        rows=[fields(r,keys) for r in data["rows"]]
         end=offset+len(rows)
         return {"section":section,"total":data[section],"tasks":rows,
                 "nextOffset":end if rows and end<data[section] else None}
@@ -383,29 +387,32 @@ class Queries:
 
     @tool
     def get_week_schedule(self, week:Annotated[int,Field(ge=1,le=30)]|None=None,
-                          day:date|None=None) -> dict:
+                          day:Day|None=None) -> dict:
         """查本人当前学期指定教学周的每日课表、节次、地点。week 与日期 day 二选一，均省略查本周。"""
         return planning.schedule(self, week, day)
 
     @tool
-    def get_task_calendar(self, start:date|None=None,
+    def get_task_calendar(self, start:Day|None=None,
                           days:Annotated[int,Field(ge=1,le=31)]=7,
                           offset:Annotated[int,Field(ge=0,le=10000)]=0) -> dict:
         """按北京时间查本人待交截止日历，默认今天起七天。未定日期单列，nextOffset 非空时续查。"""
         return planning.calendar(self, start, days, offset)
 
     @tool
-    def find_meeting_slots(self, member_ids:Annotated[list[ID],Field(min_length=1,max_length=15)],
-                           start:date|None=None, days:Annotated[int,Field(ge=1,le=7)]=7,
+    def find_meeting_slots(self, member_ids:Annotated[list[ID],Field(min_length=1,max_length=15)]|None=None,
+                           start:Day|None=None, days:Annotated[int,Field(ge=1,le=7)]=7,
                            minutes:Annotated[int,Field(ge=15,le=360)]=60,
                            earliest:Clock="08:00", latest:Clock="21:00",
                            limit:Annotated[int,Field(ge=1,le=10)]=3,
-                           basis:Literal["elapsed","net"]="elapsed") -> dict:
-        """推荐未来几天本人和指定成员的共同空闲组会时段。输入内部编号，自动含本人。北京时间，仅依据课表，不发邀请。要求净空闲用 net，每日最长完整节次，排除课间。elapsed 按实际跨度计入短课间。"""
+                           basis:Literal["elapsed","net"]="elapsed", member_names:Names|None=None, group_names:Names|None=None) -> dict:
+        """推荐未来几天本人和指定成员的共同空闲组会时段。自动含本人。北京时间，仅依据课表，不发邀请。要求净空闲用 net，每日最长完整节次，排除课间。elapsed 按实际跨度计入短课间。可传 member_names 或 member_ids，并可添加 group_names。日期支持明天、下周五。"""
+        member_ids = attendees(self, member_ids, member_names, group_names)
+        if isinstance(member_ids, dict):
+            return member_ids
         return planning.meetings(self, member_ids, start, days, minutes, earliest, latest, limit, basis)
 
     @tool
-    def plan_task_slots(self, task_ids:TaskBatch, start:date|None=None,
+    def plan_task_slots(self, task_ids:TaskBatch, start:Day|None=None,
                         days:Annotated[int,Field(ge=1,le=7)]=7,
                         minutes:Annotated[int,Field(ge=15,le=360)]=60) -> dict:
         """联合本人课表与最多 3 项本人正在执行的任务，按截止时间给出互不重叠的建议工作时段。不分配任务，不写入日历。"""
@@ -417,13 +424,13 @@ class Queries:
         return activity.detail(self, work_id)
 
     @tool
-    def get_work_history(self, start:date, end:date,
+    def get_work_history(self, start:Day, end:Day,
                          cursor:Annotated[str,Field(max_length=240)]="") -> dict:
         """本人工作历史，含首尾最多 93 天。按创建、最后更新、完成时间筛选。nextCursor 非空请传 cursor 续查。"""
         return activity.work_history(self, start, end, cursor)
 
     @tool
-    def get_weekly_activity(self, day:date|None=None, task_ids:TaskBatch|None=None) -> dict:
+    def get_weekly_activity(self, day:Day|None=None, task_ids:TaskBatch|None=None) -> dict:
         """生成北京时间周一至周日个人周报草稿。工作记录与本人提交、收到的验收分开统计。最多显式指定 3 项任务，省略仅查工作。检查 remaining，不发布。"""
         return activity.weekly(self, day, task_ids)
 
@@ -468,7 +475,7 @@ class Queries:
     @tool
     def search_tasks(self, keyword:TextQuery|None=None, publisher:Annotated[str,Field(min_length=1,max_length=50)]|None=None,
                      status:Literal["active","completed","cancelled"]|None=None,
-                     start:date|None=None, end:date|None=None, before:ID|None=None) -> dict:
+                     start:Day|None=None, end:Day|None=None, before:ID|None=None) -> dict:
         """匹配当前轮标题、正文、发布者、状态、创建日（北京时间含首尾）。每页20条，用 nextBefore 续查。"""
         if (start and end and start>end) or any(s is not None and not s.strip() for s in (keyword,publisher)):
             raise Problem("请提供有效关键词和日期范围。")
@@ -686,7 +693,7 @@ class Queries:
         return knowledge(self, keyword, task_ids, cursor, ocr)
 
     @tool
-    def generate_activity_report(self, day:date|None=None, period:Literal["week","month"]="week",
+    def generate_activity_report(self, day:Day|None=None, period:Literal["week","month"]="week",
                                  audience:Literal["personal","team"]="personal",
                                  task_ids:TaskBatch|None=None) -> dict:
         """北京自然周或月的报告草稿。team 必须指定任务，只统计可见成果，不含个人工作记录。检查 remaining。"""
@@ -710,7 +717,7 @@ def diagnostics(status, count=None, proposals=False, profile=None):
     if status.get("version") and status["version"] != VERSION:
         tips.append("登录进程版本与 MCP 不一致，请先正常退出再重启登录程序。")
     if proposals and status.get("connected") and not status.get("taskProposals"):
-        tips.append("登录进程未启用任务预览。请本人退出原登录，用 ./henubci.command login --tasks 重新登录。")
+        tips.append("当前登录桥未启用任务摘要，请本人退出旧登录并用统一登录重新连接。")
     if count is not None and count!=total:
         tips.append("客户端工具数与本机不同，请重连 HenuBCI MCP 或刷新工具列表。")
     if not status.get("connected"):

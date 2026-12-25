@@ -57,13 +57,36 @@ def registry(ver):
         raise
 
 
+REMOTE = "https://schedule.henubci.cn/connect/mcp"
+
+
+def channels(record, ver):
+    record.pop("remotes", None)
+    if version(ver) >= (0, 13, 0):
+        record["packages"].append(python_package(ver))
+        record["remotes"] = [{"type":"streamable-http", "url":REMOTE}]
+    return record
+
+
+def python_package(ver):
+    return {"registryType":"pypi", "identifier":"henubci-mcp", "version":ver,
+            "runtimeHint":"uvx", "transport":{"type":"stdio"}}
+
+
 def match_record(record, ver, digest):
     require(record is not None, "Registry record not available yet")
     server = record["server"]
     meta = record["_meta"]["io.modelcontextprotocol.registry/official"]
     require(server["name"] == NAME and server["version"] == ver and meta["status"] == "active",
             "Registry identity or status mismatch")
-    package, = server["packages"]
+    packages = server["packages"]
+    if version(ver) >= (0, 13, 0):
+        require(len(packages) == 2 and python_package(ver) in packages,
+                "Missing or unexpected PyPI distribution")
+        require(server.get("remotes") == [{"type":"streamable-http", "url":REMOTE}],
+                "Remote address mismatch")
+        packages = [p for p in packages if p["registryType"] != "pypi"]
+    package, = packages
     require(package["registryType"] == "mcpb" and package["transport"]["type"] == "stdio"
             and package["identifier"] == asset_url(ver, stem(ver) + ".mcpb")
             and package["fileSha256"] == digest, "Registry package mismatch")

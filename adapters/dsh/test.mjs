@@ -55,3 +55,37 @@ test('channel management is local to the current DSH agent and hidden in demo', 
   assert.ok((await status.execute({}, {...exec,agent:{...agent}})).notice)
   assert.ok((await leave.execute({approve:true},exec)).notice)
 })
+
+test('remote card channel is explicit and incompatible with sandbox', async () => {
+  const {apply}=await import('./index.mjs')
+  for (const channel of ['', '../x', 'qa\\x',1, {}, 'a'.repeat(25)]) {
+    assert.throws(()=>apply({}, {root:'/example',channel}), /通道名/)
+  }
+  assert.throws(()=>apply({}, {root:'/example',channel:'dsh',demo:true}),/通道名/)
+})
+
+test('demo requires matching decision, original ID, reason and counts', async()=>{
+  const {matchesDemoReceipt}=await import('./index.mjs')
+  for(const [state,reason,field] of [['declined',null,'declined'],['done',null,'created'],
+      ['pending','form_timeout','pending'],['pending','form_cancelled','pending']]){
+    const row={operationId:key,state,reason}
+    const counts={created:0,declined:0,pending:0,[field]:1}
+    const data={...counts,...row}
+    const read={...counts,receipts:[row]}
+    assert.ok(matchesDemoReceipt(data,read))
+    for(const bad of [{[field]:0},{receipts:[]},{receipts:[row,row]},
+        {receipts:[{...row,state:'other'}]},{receipts:[{...row,reason:'other'}]},
+        {receipts:[{...row,operationId:'other'}]}]){
+      assert.equal(matchesDemoReceipt(data,{...read,...bad}),false)
+    }
+  }
+})
+
+test('negative-only sandbox exposes no creation label', async()=>{
+  const {apply}=await import('./index.mjs')
+  const tools = new Map()
+  const agent={id:2,session:{header:{origin:'user'}}}
+  const ctx={agents:new Map([[2,agent]]),tools:{register:t=>tools.set(t.name,t)},effect(){},on(){}}
+  apply(ctx,{root:'/example',demo:true,negativeOnly:true})
+  assert.deepEqual([...tools.keys()],['henubci_inline_demo_inline_card'])
+})

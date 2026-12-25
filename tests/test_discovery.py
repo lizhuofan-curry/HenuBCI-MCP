@@ -144,7 +144,7 @@ class Discovery(unittest.IsolatedAsyncioTestCase):
         for name, group in PROFILES.items():
             svc = make_server(profile=name, tasks=name == "delivery")
             self.assertEqual({t.name for t in await svc.list_tools()}, group)
-        for tasks, size in ((False, 45), (True, 88)):
+        for tasks, size in ((False, 45), (True, 89)):
             self.assertEqual(len(await make_server(tasks=tasks).list_tools()), size)
         with self.assertRaises(ValueError):
             make_server(dynamic=True, profile="daily")

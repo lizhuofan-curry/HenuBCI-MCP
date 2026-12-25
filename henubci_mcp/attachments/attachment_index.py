@@ -137,7 +137,7 @@ def manifest(q, tid, rid, before):
 
 
 def search(q, keyword, task_ids, all_tasks, before_task, cursor, ocr):
-    from service import AccessProblem
+    from .local_files import AccessProblem
 
     if len(keyword) > 100 or not q.files or not keyword.strip() or "\x00" in keyword:
         raise Problem("需要本机目录及有效关键词。")

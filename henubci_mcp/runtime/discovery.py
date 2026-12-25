@@ -45,7 +45,7 @@ class DiscoveryServer(FastMCP):
                 raise ValueError("此模式没有该分组。请先调用 discover_tools。任务分组需单独以 --tasks 启动。")
             return CORE | CONTROLS | groups[group][1]
 
-        @self.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+        @self.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False))
         def discover_tools(group: str = "") -> dict[str, object]:
             """查看场景摘要。可指定 group 查询名称清单，不切换、不读取个人数据。"""
             result = {"source": source, "active": self.active, "tasks": tasks}

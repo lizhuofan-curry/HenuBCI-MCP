@@ -1,9 +1,14 @@
 [project]
 name = "henubci-mcp"
-version = "0.11.0"
+version = "0.13.0.dev4"
+description = "HenuBCI MCP for personal schedules, task previews and receipts"
+readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
-dependencies = ["mcp>=1.30,<2","httpx>=0.28,<1","pypdfium2>=4.30,<6","pillow>=11","defusedxml>=0.7"]
+dependencies = ["mcp>=1.30,<2","httpx>=0.28,<1","pypdfium2>=4.30,<6","pillow>=11","defusedxml>=0.7","tzdata>=2024.1; sys_platform == 'win32'"]
+
+[project.urls]
+Repository = "https://github.com/lizhuofan-curry/HenuBCI-MCP"
 
 [project.optional-dependencies]
 desktop = ["PySide6-Essentials>=6.8,<7"]
@@ -13,9 +18,18 @@ requires = ["hatchling==1.27.0"]
 build-backend = "hatchling.build"
 
 [project.scripts]
-henubci-mcp = "henubci_mcp.demo_cli:main"
+henubci-mcp = "henubci_mcp.portable:main"
 
 [tool.hatch.build.targets.wheel]
-only-include = ["server.py", "connect.py", "service.py", "examples", "henubci_mcp"]
+only-include = ["henubci_mcp"]
 include = ["*.py", "**/*.py"]
+exclude = ["**/__pycache__", "henubci_mcp/ui", "henubci_mcp/demo_cli.py"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"server.py" = "henubci_mcp/_server.py"
+"service.py" = "henubci_mcp/_service.py"
+"examples/demo.py" = "henubci_mcp/_demo.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["/pyproject.toml", "/README.md", "/LICENSE", "/NOTICE", "/server.py", "/service.py", "/examples/demo.py", "/henubci_mcp/**/*.py"]
 exclude = ["**/__pycache__"]

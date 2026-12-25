@@ -24,7 +24,11 @@ class Choices(unittest.TestCase):
         self.assertEqual([self.read(self.answer(x))[0] for x in self.options],
                          ["cancel", "accept", "decline"])
         for action in ("cancel", "decline"):
-            self.assertEqual(self.read(NS(action=action))[0], "cancel")
+            choice, issue = self.read(NS(action=action))
+            self.assertEqual(choice, "cancel")
+            self.assertEqual(issue[0], "form_cancelled")
+            self.assertIn("没有返回任务决定", issue[1])
+        self.assertIn("暂不处理", self.read(self.answer(self.options[0]))[1][1])
         with self.assertRaises(ValidationError):
             self.form(decision=self.options[1], approve=True)
         with self.assertRaises(ValidationError):
@@ -143,6 +147,23 @@ class Sandbox(unittest.IsolatedAsyncioTestCase):
         for t in tools:
             self.assertFalse(t.inputSchema["properties"])
 
+    async def test_timeout_retains_draft_and_is_not_decline(self):
+        from inline_demo import make_demo
+        for bad in (0, -1, True, 301):
+            with self.assertRaises(ValueError):
+                make_demo(wait_seconds=bad)
+        server = make_demo(wait_seconds=300)
+        ctx = NS(elicit=AsyncMock(side_effect=TimeoutError()))
+        with patch("inline_demo.forms",return_value=True):
+            result = await server._tool_manager.call_tool("demo_inline_card", {}, context=ctx)
+        self.assertEqual(result["reason"], "form_timeout")
+        self.assertEqual(result["state"], "pending")
+        self.assertIn("300 秒",ctx.elicit.call_args.args[0])
+        self.assertEqual(ctx.elicit.await_count,1)
+        data = await server._tool_manager.call_tool("demo_inline_result", {})
+        self.assertEqual(data["lastReason"],"form_timeout")
+        self.assertEqual([data[k] for k in ("pending","created","declined")],[1,0,0])
+
     async def test_demo_decisions_and_isolation(self):
         # Use actual stdio and a scripted form UI, never a personal bridge.
         from mcp import ClientSession, StdioServerParameters, types
@@ -168,3 +189,44 @@ class Sandbox(unittest.IsolatedAsyncioTestCase):
             data = (await host.call_tool("demo_inline_card", {})).structuredContent
             self.assertEqual(data["reason"], "form_unavailable")
             self.assertEqual(data["created"] + data["declined"] + data["pending"],0)
+
+class ReceiptChecks(unittest.IsolatedAsyncioTestCase):
+    async def test_each_result_matches_original_even_after_timeout_and_late_response(self):
+        from inline_demo import make_demo
+        server = make_demo()
+        ctx = NS()
+        call = server._tool_manager.call_tool
+        choices = iter([2,0,1])
+        with patch("inline_demo.forms",return_value=True),patch("inline_demo.time") as clock:
+            clock.monotonic.return_value=0
+            async def answer(text, form):
+                n=next(choices)
+                if n==1:
+                    clock.monotonic.return_value=110
+                return NS(action="accept",data=form(decision=form.model_json_schema()['properties']['decision']['enum'][n]))
+            ctx.elicit=answer
+            cards=[await call('demo_inline_card',{},context=ctx) for _ in range(3)]
+            read=await call('demo_inline_result',{})
+        self.assertEqual([r['state'] for r in cards],['declined','pending','pending'])
+        self.assertEqual([r['reason'] for r in cards],[None,'form_cancelled','form_timeout'])
+        self.assertEqual(len(set(r['operationId'] for r in cards)),3)
+        self.assertEqual(read['receipts'],[{k:r[k] for k in ['operationId','state','reason']} for r in reversed(cards)])
+        self.assertEqual((read['created'],read['declined'],read['pending']),(0,1,2))
+
+    async def test_negative_mode_cannot_create_even_if_client_invents_choice(self):
+        from inline_demo import make_demo
+        call=make_demo(negative_only=True)._tool_manager.call_tool
+        seen=[]
+        async def answer(text, form):
+            options=form.model_json_schema()['properties']['decision']['enum']
+            self.assertEqual(len(options),2)
+            self.assertTrue(options[1].startswith("拒绝此草稿"))
+            seen.append(text)
+            value=options[1].replace("拒绝此草稿","确认布置任务") if len(seen)==1 else options[0]
+            return NS(action='accept',data=form(decision=value))
+        with patch("inline_demo.forms",return_value=True):
+            out=[await call("demo_inline_card",{},context=NS(elicit=answer)) for _ in range(4)]
+        self.assertEqual([r["created"] for r in out],[0]*4)
+        self.assertEqual(out[0]["reason"],"invalid_form")
+        self.assertIn("15 秒",seen[2])
+        self.assertEqual(out[-1]["reason"],"series_finished")
