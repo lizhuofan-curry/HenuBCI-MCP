@@ -17,7 +17,7 @@
 
 ## 试用 0.13.0.dev4
 
-在[预发布页](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/preview-v0.13.0.dev4)下载源码，进入解压目录后运行 `uv run --locked python console.py --demo`。可先问“今天有哪些课？”，核对模拟数据，再查看 `henubci://guide/start-here` 中的提问示例和确认规则。
+在[预发布页](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.13.0.dev4)下载源码，进入解压目录后运行 `uv run --locked python console.py --demo`。可先问“今天有哪些课？”，核对模拟数据，再查看 `henubci://guide/start-here` 中的提问示例和确认规则。
 
 本次仅发布预览代码，未部署远程网关。自托管测试请配套使用[网站预览版](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/mcp-preview-v0.13.0.dev4)，并阅读[部署检查表](docs/REMOTE-DEPLOY.md)。默认关闭任务写入和对话授权。需要日常使用时，请下载[稳定版](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)。
 
