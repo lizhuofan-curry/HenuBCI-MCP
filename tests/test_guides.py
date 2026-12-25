@@ -11,7 +11,7 @@ class Guides(unittest.IsolatedAsyncioTestCase):
         expected = {"daily_work_plan": "get_daily_briefing", "weekly_report": "get_weekly_activity",
                     "task_review": "get_task_detail", "deadline_analysis": "get_deadline_overview",
                     "meeting_plan": "find_meeting_slots"}
-        guides = {"briefing", "tasks", "workflow", "permissions"}
+        guides = {"start-here", "briefing", "tasks", "workflow", "permissions"}
         with patch("server.call_local", side_effect=AssertionError("Unexpected session access")):
             for options in ({}, {"demo": True}, {"tasks": True}):
                 mcp = make_server(**options)
@@ -32,7 +32,7 @@ class Guides(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(body.startswith("# "))
                     self.assertNotIn("PRIVATE", body)
                     bodies.append(body)
-                self.assertEqual(len(set(bodies)), 4)
+                self.assertEqual(len(set(bodies)), len(guides))
 
     async def test_templates_respect_session_visibility(self):
         for opts, expected in [
@@ -43,7 +43,9 @@ class Guides(unittest.IsolatedAsyncioTestCase):
         ]:
             server = make_server(**opts)
             self.assertEqual({p.name for p in await server.list_prompts()}, expected)
-            self.assertEqual(len(await server.list_resources()), 4)
+            resources = {str(r.uri) for r in await server.list_resources()}
+            self.assertEqual(resources, {"henubci://guide/" + k for k in (
+                "start-here", "briefing", "tasks", "workflow", "permissions")})
 
     async def test_prompt_input_bounds(self):
         mcp = make_server()

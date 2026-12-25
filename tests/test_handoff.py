@@ -157,8 +157,30 @@ class HandoffTests(unittest.IsolatedAsyncioTestCase):
                                              dict(cancelled=True))
             self.assertTrue(result["paired"])
             self.assert_original(await self.ask(self.host(NS(form={}))), "not_paired")
-            self.assert_original(await self.ask(ctx), "form_interrupted")
+            reply = await self.ask(ctx)
+            self.assert_original(reply, "form_timeout" if isinstance(error, TimeoutError) else "form_interrupted")
+            if isinstance(error, TimeoutError):
+                self.assertIn("超时", reply["notice"])
             self.assertEqual([c.args[0] for c in writer.write.call_args_list],
                              [b"paired\n", (self.key+"\n").encode(), (nonce+" cancel\n").encode()])
             writer.close.assert_called_once()
             self.assert_original(await self.ask(ctx), "not_paired")
+
+    async def test_host_answer_after_deadline_never_sent_as_approval(self):
+        ctx = self.host(NS(form={}))
+        ctx.elicit.return_value = NS(action="accept", data=NS(trusted=True))
+        view = dict(action="create", operationId=self.key, origin="http://127.0.0.1",
+                    memberId=1, preview={}, expiresAt="local")
+        nonce = "b"*32
+        with patch.object(forms, "time") as clock:
+            clock.monotonic.return_value = 0
+            _, writer = await self.pair(ctx, dict(paired=True), dict(view=view, nonce=nonce, inline=True),
+                                        dict(cancelled=True))
+            async def late(text, form):
+                clock.monotonic.return_value = 120
+                selected = form.model_json_schema()["properties"]["decision"]["enum"][1]
+                return NS(action="accept",data=form(decision=selected))
+            ctx.elicit.side_effect = late
+            self.assert_original(await self.ask(ctx),"form_timeout")
+            self.assertEqual(writer.write.call_args.args[0],(nonce+" cancel\n").encode())
+            writer.close.assert_called_once()

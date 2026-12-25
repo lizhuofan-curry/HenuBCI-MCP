@@ -52,10 +52,11 @@ def error(kind="invalid_request", status=400):
     return JSONResponse({"error": kind}, status, headers=HEADERS)
 
 
-def page(title, body, status=200):
+def page(title, body, status=200, *, brand="Claude", destination="https://claude.ai"):
     policy = (
         "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
-        "frame-ancestors 'none'; form-action 'self' https://claude.ai"
+        "frame-ancestors 'none'; form-action 'self'"
+        + (f" {destination}" if destination else "")
     )
     return HTMLResponse(
         f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
@@ -68,7 +69,7 @@ header{{color:#11614e;font-weight:600}}h1{{font-size:24px}}small{{color:#546d64}
 button,a{{display:block;text-align:center;text-decoration:none;margin:14px 0;padding:12px;border:0;
 border-radius:12px;color:white;background:#11604f;width:100%;font:inherit;font-weight:600}}
 button[value=deny]{{background:#edf4f1;color:#26443b}}
-</style><main><header>HenuBCI　/　Claude</header><h1>{title}</h1>{body}</main></html>""",
+</style><main><header>HenuBCI　/　{brand}</header><h1>{title}</h1>{body}</main></html>""",
         status,
         headers={**HEADERS, "Referrer-Policy": "same-origin", "Content-Security-Policy": policy},
     )
@@ -80,11 +81,13 @@ class Grant:
     cookie: str = field(repr=False)
     client: str
     until: int
+    scope: str = SCOPE
     access: bytes = b""
     expires: int = 0
     refresh: bytes = b""
     spent: set = field(default_factory=set)
     drafts: dict = field(default_factory=dict)
+    operations: dict = field(default_factory=dict, repr=False)
 
 
 class Provider:
@@ -96,6 +99,14 @@ class Provider:
         self.codes = {}
         self.grants = {}
         self.forms = {}
+
+    clients = dict.fromkeys(CLIENTS, CALLBACK)
+
+    def grant_key(self, member, client):
+        return member
+
+    def valid_token_scope(self, form):
+        return form.get("scope", SCOPE) == SCOPE
 
     def cleanup(self):
         now = time.time()
@@ -266,7 +277,7 @@ class Provider:
         if not row or row[0] <= time.time() or row[2].client != client.client_id:
             raise TokenError("invalid_grant")
         grant = row[2]
-        self.grants[grant.member] = grant
+        self.grants[self.grant_key(grant.member, grant.client)] = grant
         return self.issue(grant)
 
     def issue(self, grant):
@@ -276,7 +287,7 @@ class Provider:
             raise TokenError("invalid_grant")
         grant.access, grant.refresh = digest(access), digest(refresh)
         grant.expires = int(time.time()) + ttl
-        return OAuthToken(access_token=access, refresh_token=refresh, expires_in=ttl, scope=SCOPE)
+        return OAuthToken(access_token=access, refresh_token=refresh, expires_in=ttl, scope=grant.scope)
 
     async def load_refresh_token(self, client, refresh_token):
         key = digest(refresh_token)
@@ -284,20 +295,20 @@ class Provider:
             if client.client_id != grant.client:
                 continue
             if key in grant.spent:
-                self.grants.pop(grant.member, None)
+                self.grants.pop(self.grant_key(grant.member, grant.client), None)
                 return None
             if key == grant.refresh:
                 return RefreshToken(
                     token=refresh_token,
                     client_id=grant.client,
-                    scopes=[SCOPE],
+                    scopes=grant.scope.split(),
                     expires_at=grant.until,
                     subject=grant.member,
                     resource=self.resource,
                 )
 
     async def exchange_refresh_token(self, client, refresh_token, scopes):
-        grant = self.grants.get(refresh_token.subject)
+        grant = self.grants.get(self.grant_key(refresh_token.subject, client.client_id))
         if not grant or grant.client != client.client_id or grant.refresh != digest(refresh_token.token):
             raise TokenError("invalid_grant")
         if len(grant.spent) >= 256:
@@ -306,14 +317,14 @@ class Provider:
         return self.issue(grant)
 
     async def token(self, req, form, check):
-        if form.get("client_id") not in CLIENTS or "client_secret" in form:
+        if form.get("client_id") not in self.clients or "client_secret" in form:
             return error("invalid_client")
         if form.get("resource", self.resource) != self.resource:
             return error("invalid_target")
-        if form.get("scope", SCOPE) != SCOPE:
+        if not self.valid_token_scope(form):
             return error("invalid_scope")
         if form.get("grant_type") == "authorization_code":
-            if form.get("redirect_uri") != CALLBACK or not re.fullmatch(
+            if form.get("redirect_uri") != self.clients[form["client_id"]] or not re.fullmatch(
                 r"[A-Za-z0-9._~-]{43,128}", form.get("code_verifier", "")
             ):
                 return error()
@@ -322,8 +333,8 @@ class Provider:
             for grant in list(self.grants.values()):
                 if grant.client == form["client_id"] and key == grant.refresh:
                     if not await check(grant.cookie):
-                        if self.grants.get(grant.member) is grant:
-                            del self.grants[grant.member]
+                        if self.grants.get(self.grant_key(grant.member, grant.client)) is grant:
+                            del self.grants[self.grant_key(grant.member, grant.client)]
                         return error("invalid_grant")
                     break
         # Delegate public client authentication, redirect and PKCE verification to the MCP SDK.
@@ -331,7 +342,7 @@ class Provider:
         return response if response.status_code == 200 else error("invalid_grant")
 
     def revoke(self, form):
-        if not form.get("token") or form.get("client_id") not in CLIENTS:
+        if not form.get("token") or form.get("client_id") not in self.clients:
             return error()
         key = digest(form["token"])
         for member, grant in list(self.grants.items()):

@@ -1,6 +1,6 @@
 <div align="center">
 
-# HenuBCI MCP · v0.11.0
+# HenuBCI MCP · v0.13.0.dev4（预发布版）
 
 **在 AI 客户端或终端准备任务、分组、附件、工作记录、课表及消息操作，由本人在可信客户端、独立终端或网站逐项确认。**
 
@@ -15,9 +15,35 @@
 
 </div>
 
+## 试用 0.13.0.dev4
+
+在[预发布页](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/preview-v0.13.0.dev4)下载源码，进入解压目录后运行 `uv run --locked python console.py --demo`。可先问“今天有哪些课？”，核对模拟数据，再查看 `henubci://guide/start-here` 中的提问示例和确认规则。
+
+本次仅发布预览代码，未部署远程网关。自托管测试请配套使用[网站预览版](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/mcp-preview-v0.13.0.dev4)，并阅读[部署检查表](docs/REMOTE-DEPLOY.md)。默认关闭任务写入和对话授权。需要日常使用时，请下载[稳定版](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)。
+
+## 💬 先试这三句话
+
+> 今天我有哪些课？按北京时间列出上课时间和地点。
+
+> 帮我找出我和张三、李四下周共同无课的三个 60 分钟时段。重名先问我。
+
+> 给算法组准备一份周报任务草稿，下周五下午五点前提交。先核对小组和截止时间，等我确认。
+
+第一句用基础查询，第二句用业务查询，第三句需业务查询和草稿。离线演示只有模拟数据，不能生成真实任务。只有查到 `done` 回执才算执行。
+
+[查看各客户端三步接入图](docs/CONNECT.md#clients) · [远程部署检查表](docs/REMOTE-DEPLOY.md) · [了解本人确认](docs/INLINE.md)
+
+**远程优先**　正式部署后，其他人只需在客户端粘贴接入中心生成的 HTTPS 地址，不需要安装 Python、uv 或本仓库。当前 v0.13.0.dev4 为源码预览，远程服务尚未上线，因此页面默认不显示可用地址。
+
+**[跨平台安装与网站 AI 接入](docs/CONNECT.md)** · 开发版提供 Windows、macOS、Linux 共用的标准命令。默认演示，使用 --remote 时由本人在浏览器授权。按授权开放 2 项基础查询、5 项含任务草稿的工具、32 项业务查询或全部 63 项。任务分工、提交、验收及整组操作均须本人独立确认。尚未发布至 PyPI 或启用正式站接入。
+
+**对话摘要** · 本地源码用 `server.py --tasks --profile chat`。登录一次后可查询、生成草稿和查回执，客户端不加载配对或卡片工具。远程业务草稿可直接使用网站确认页。见[接入方式](docs/CLIENTS.md)。
+
+以下为原 v0.11.0 本机完整模式。
+
 [实验资料与报告](docs/LOCAL11.md) · [版本切换与回滚](docs/LOCAL11.md#rollback) · [本人确认](docs/INLINE.md)
 
-**macOS / Linux · Python 3.11+ · 本机 stdio**　默认 45 项基础工具，任务模式共 88 项。
+**macOS / Linux · Python 3.11+ · 本机 stdio**　基础工具和任务工具可按客户端配置加载，统一登录共用同一连接。
 
 [个人业务、组合操作与终端示例](docs/BUSINESS.md) · [网站能力对照](docs/CAPABILITIES.md) · [远程身份核验与限制](docs/REMOTE-AUTH.md)
 
@@ -45,7 +71,7 @@ uvx --isolated --python 3.12 --from henubci-mcp@https://github.com/lizhuofan-cur
 | --- | --- | --- |
 | 离线体验 | 无需登录 | `server.py --demo`，仅模拟数据 |
 | 本人查询 | 在同一安装目录登录并保持开启 | `server.py`，45 项基础工具 |
-| 任务预览 | 用 `--tasks` 启动并登录 | `server.py --tasks`，共 88 项，本人确认后查回执 |
+| 对话摘要 | 统一登录后与查询共用连接 | `server.py --tasks --profile chat`，共 82 项，含回执查询 |
 
 客户端命令使用安装目录下 `.venv/bin/python` 的绝对路径，参数中的 `server.py` 也要使用绝对路径。登录仅在本机控制中心完成。请勿把密码或 Cookie 写入客户端配置。
 
@@ -59,7 +85,7 @@ uvx --isolated --python 3.12 --from henubci-mcp@https://github.com/lizhuofan-cur
 ./henubci.command --demo config --profile daily --format toml
 ```
 
-模拟示例展示净空闲和实际跨度。配置仅打印到终端。从 16 个场景中选择固定组合，例如 `--profile meeting,evidence` 同时提供组会和任务证据工具。7 个任务场景需明确开启 `--tasks`，不能用于模拟模式。能在对话中刷新工具列表的客户端也可用 `--dynamic` 从 5 个入口开始。
+模拟示例展示净空闲和实际跨度。配置仅打印到终端。从 17 个场景中选择固定组合，例如 `--profile meeting,evidence` 同时提供组会和任务证据工具。8 个任务场景需明确开启 `--tasks`，不能用于模拟模式。能在对话中刷新工具列表的客户端也可用 `--dynamic` 从 5 个入口开始。
 
 [接入反重力、DSH、Codex、Claude Code、Cursor 和 VS Code](docs/CLIENTS.md)
 
@@ -83,9 +109,9 @@ uvx --isolated --python 3.12 --from henubci-mcp@https://github.com/lizhuofan-cur
 
 ## 🔐 在对话里核对草稿
 
-v0.11.0 支持[对话内单选确认](docs/INLINE.md)。装有桌面组件可双击 `对话配对.command`，独立登录后对照两边的三组字符，无需手抄。也可用 `pair --inline` 手输配对码。成功后，可在支持的对话框里选择确认、拒绝或暂不处理。适用于布置、分工、提交和验收。Codex、反重力 ACP、DSH 的接入方式与实测范围见指南。
+本地开发版可选[对话执行](docs/TASKS.md#对话执行)。网站启用后，在统一登录时输入 `CHAT`，本机使用 `--tasks --profile chat` 的 AI 连接获得 15 分钟的布置授权。新任务和公告会先展示全文、成员、分工、附件与预计通知人数。回复「确认」可直接发布，「拒绝」作废，「暂缓」保留。请核对原编号的最终回执。
 
-在支持 MCP 表单的客户端中，配对后可逐项核对任务及预计影响。先在第二个终端运行 `./henubci.command pair`，独立登录并按提示核对配对码。仅限信任客户端且确保每次都由本人填写表单时启用。可选 `pair --quick` 仅简化新增本人工作记录、标记已读两类单项操作，仍需本人勾选。关闭配对窗口即可停止。没有表单时，请使用终端 `decide` 或网站。
+授权范围内 AI 可以发起实际操作，网站无法独立验证回复是否由本人输入。仅在信任本机程序和 AI 客户端时启用。普通 `YES` 登录、其他操作和远程接入继续使用独立确认。
 
 [查看确认、拒绝、上传和回执示例](docs/TASKS.md#approval)
 
@@ -105,11 +131,11 @@ uv sync --locked --python 3.12
 
 ## 📝 开启任务操作
 
-1. 确认站点已支持任务预览。在项目目录运行 `./控制中心.command --tasks`，按 `1` 核对地址并登录，保持窗口开启。
-2. **终端**按 `t` 输入 `permissions`，或在另一终端运行 `./henubci.command --help`。**AI 客户端**用同一目录的 Python 启动 `server.py --tasks`，也可在 Mac 运行 `./Codex查询.command` 选 `3`。
+1. 在项目目录运行 `./控制中心.command`，按 `1` 核对地址并登录，保持窗口开启。统一登录会同时启用查询和任务摘要。
+2. **终端**按 `t` 输入 `permissions`，或在另一终端运行 `./henubci.command --help`。**AI 客户端**用同一目录的 Python 启动 `server.py --tasks --profile chat`，也可在 Mac 运行 `./Codex查询.command` 选 `2`。
 3. 查看预览后，本人在所选确认渠道核对账号、名单、正文、版本及通知范围，选择确认或拒绝。只有回执为 `done` 才表示已执行。
 
-> 预览会将草稿发送至网站，10 分钟内有效。附件由本人在终端或网站选取并单独确认上传。禁止把凭据交给 AI 或让 AI 代为确认。普通登录与模拟模式不会启用任务操作。
+> 预览会将草稿发送至网站，10 分钟内有效。附件由本人在终端或网站选取并单独确认上传。禁止把凭据交给 AI 或让 AI 代为确认。仅查询配置和离线模拟模式不会提供真实任务操作。
 
 [任务工具与终端示例](docs/TASKS.md) · [Codex 和 JSON 配置](docs/USAGE.md#client) · [45 项基础工具](docs/USAGE.md#tools) · [图形中心](docs/USAGE.md#desktop) · [远程授权设计](docs/REMOTE-AUTH.md)
 
@@ -131,3 +157,5 @@ uv sync --locked --python 3.12
 ## 许可证
 
 本项目使用 [Apache License 2.0](LICENSE)，署名见 [NOTICE](NOTICE)。第三方依赖遵循各自的许可证。
+
+<!-- mcp-name: io.github.lizhuofan-curry/henubci-mcp -->

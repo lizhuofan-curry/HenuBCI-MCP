@@ -41,7 +41,7 @@ class TestOperations(unittest.TestCase):
 
     def test_discovery(self):
         tools = make_server(tasks=True)._tool_manager.list_tools()
-        self.assertEqual(len(tools), 88)
+        self.assertEqual(len(tools), 89)
         self.assertTrue(set(TASK_TOOLS) <= set(t.name for t in tools))
         for t in tools:
             self.assertFalse(t.name.startswith(("confirm", "execute", "delete")))
@@ -83,6 +83,9 @@ class TestOperations(unittest.TestCase):
         self.assertEqual(
             out["data"]["confirmationUrl"], "https://fixture.invalid/mcp/confirm/" + key
         )
+        self.assertIn("📝 待确认", out["data"]["chatConfirmation"])
+        self.assertIn("✅ 确认执行", out["data"]["chatConfirmation"])
+        self.assertIn(key[-6:], out["data"]["chatConfirmation"])
         self.assertEqual(
             self.requests[0]["input"]["task"]["personalAssignments"],
             [dict(studentId=2, description="分析")],
@@ -111,6 +114,103 @@ class TestOperations(unittest.TestCase):
             )
             self.assertIn(key, err["error"])
             self.assertEqual(len(attempts), 1)
+
+    def test_chat_decision_hands_off_to_independent_channel(self):
+        self.q.task_proposals = True
+        key = str(uuid4())
+        state = "pending"
+        response_id = key
+        preview = {"task": {"title": "测\n试\u202e[链接](abc)", "description": "模拟公告",
+                            "kind": "announcement", "deadline": None},
+                   "members": [], "files": [], "notifyCount": 0}
+        calls = []
+
+        def handler(req):
+            self.assertEqual((req.method, req.url.path), ("POST", "/api/mcp/tasks"))
+            body = json.loads(req.content)
+            calls.append(body)
+            data = {"operationId": response_id, "state": state, "action": "create",
+                    "expiresAt": "2026-12-22T07:19:26.062Z"}
+            if body["method"] == "preview" and state == "pending":
+                data["preview"] = preview
+            return httpx.Response(200, json={"data": data})
+
+        self.q.client = self.enterContext(httpx.Client(
+            base_url="https://fixture.invalid", transport=httpx.MockTransport(handler)))
+
+        def decide(choice):
+            calls.clear()
+            cmd, args = parse(["chat-decide", key, choice])
+            self.assertEqual(cmd, "chat-decide")
+            self.assertFalse(args.pop("json"))
+            out = dispatch(self.q, "decide_operation_in_chat", args)
+            method = "status" if choice == "cancel" else "preview"
+            self.assertEqual(calls, [{"method": method, "id": key}])
+            return out
+
+        for choice in ("accept", "decline"):
+            data = decide(choice)["data"]
+            self.assertEqual(data["state"], "pending")
+            self.assertEqual(data["chatDecision"], choice)
+            self.assertTrue(data["requiresIndependentConfirmation"])
+            self.assertEqual(data["confirmationUrl"], "https://fixture.invalid/mcp/confirm/" + key)
+            self.assertNotIn("ticket", data)
+            summary = data["chatConfirmation"]
+            for part in ("公告", "测 试", "模拟公告", "预计通知 0 人", "15:19:26 北京时间"):
+                self.assertIn(part, summary)
+            self.assertNotIn("[链接](abc)", summary)
+            self.assertNotIn("\u202e", summary)
+        held = decide("cancel")["data"]
+        self.assertEqual(held["state"], "pending")
+        self.assertNotIn("confirmationUrl", held)
+        self.assertNotIn("chatConfirmation", held)
+        preview = None
+        self.assertIn("error", decide("accept"))
+        for state in ("expired", "done", "declined"):
+            for choice in ("accept", "decline", "cancel"):
+                result = decide(choice)["data"]
+                self.assertEqual(result["state"], state)
+                self.assertNotIn("confirmationUrl", result)
+                self.assertNotIn("chatDecision", result)
+        state = "unknown"
+        self.assertIn("error", decide("accept"))
+        state, response_id = "done", str(uuid4())
+        self.assertIn("error", decide("cancel"))
+
+    def test_workflow_summary_shows_new_roster_and_each_step(self):
+        from henubci_mcp.tasks.summary import pending_summary
+        summary = pending_summary({
+            "operationId": str(uuid4()), "action": "workflow", "preview": {"steps": [
+                {"action": "assign", "title": "组会", "members": [{"name": "原成员"}],
+                 "after": {"members": [{"name": "新成员"}]}, "added": [2], "removed": [1]},
+                {"action": "deadline", "after": {"deadline": "2026-12-22T15:00:00Z"}},
+            ]}
+        })
+        for part in ("1. 替换名单", "组会", "新成员", "移除成员 1", "2. 调整截止时间", "23:00:00 北京时间"):
+            self.assertIn(part, summary)
+        self.assertNotIn("原成员", summary)
+
+    def test_old_bridge_only_receives_read_requests(self):
+        from unittest.mock import patch
+        from server import call_local
+
+        key = str(uuid4())
+        for choice in ("accept", "decline", "cancel"):
+            info = {"operationId": key, "state": "pending", "action": "create",
+                    "chatConfirmation": "old", "preview": {"task": {"title": "模拟标题"}},
+                    "confirmationUrl": "https://fixture.invalid/mcp/confirm/" + key}
+            with patch("server._call_bridge", return_value={"data": info}) as bridge:
+                result = call_local("decide_operation_in_chat", {"operation_id": key, "decision": choice})["data"]
+                bridge.assert_called_once_with(
+                    "get_operation_status" if choice == "cancel" else "get_operation_preview",
+                    {"operation_id": key})
+                if choice == "cancel":
+                    self.assertNotIn("confirmationUrl", result)
+                else:
+                    self.assertIn("模拟标题", result["chatConfirmation"])
+                    self.assertTrue(result["requiresIndependentConfirmation"])
+        with patch("server._call_bridge", return_value={"data": {"operationId": str(uuid4()), "state": "done"}}):
+            self.assertIn("error", call_local("decide_operation_in_chat", {"operation_id": key, "decision": "accept"}))
 
     def test_lost_bridge_reply(self):
         from unittest.mock import patch
@@ -144,7 +244,7 @@ class TestOperations(unittest.TestCase):
                 status = self.q.get_connection_status()
                 self.assertEqual(status["taskProposals"], enabled)
                 self.assertEqual(
-                    bool(diagnostics(status, 88, True)["advice"]), not enabled
+                    bool(diagnostics(status, 89, True)["advice"]), not enabled
                 )
 
     def test_reopen(self):

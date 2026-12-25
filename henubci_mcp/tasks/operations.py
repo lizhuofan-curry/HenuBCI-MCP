@@ -1,6 +1,10 @@
-"""Opt-in proposal tools. The only endpoint this module calls cannot confirm."""
+"""Drafts and receipts. Direct creation requires an explicit short-lived grant."""
 
-from datetime import datetime
+import re
+import time
+
+from .summary import pending_summary
+from .language import Names, candidates, deadline_at, roster
 from .business import Work, Course, Messages, Steps, GroupChange, Replacement
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -18,6 +22,7 @@ Key = Annotated[
 Targets = Annotated[list[ID], Field(max_length=200)]
 Files = Annotated[list[Key], Field(max_length=5)]
 Text = Annotated[str, Field(min_length=1, max_length=20000)]
+ChatDecision = Literal["accept", "decline", "cancel"]
 TASK_TOOLS = {}
 
 
@@ -32,10 +37,30 @@ def task_tool(fn):
     return fn
 
 
+def chat_active(q):
+    grant = getattr(q, "chat_grant", None)
+    return (isinstance(grant, str) and bool(re.fullmatch(r"[0-9]{13}\.[a-f0-9]{64}", grant))
+            and int(grant[:13]) > time.time() * 1000)
+
+
+def chat_channel(q):
+    return getattr(q, "chat_client", None) if chat_active(q) else None
+
+
 def send(q, method, **body):
     try:
+        headers = {}
+        channel = chat_channel(q)
+        direct = method == "chat"
+        if channel and (direct or method == "permissions" or
+                        (method == "prepare" and body["input"]["action"] == "create")):
+            headers = {"x-henubci-chat-grant": q.chat_grant, "x-henubci-chat-client": channel}
+        if direct and not headers:
+            raise Problem("对话授权已失效，请按原编号查看回执。")
         response = q.client.post(
-            "/api/mcp/tasks", json={"method": method, **body}, follow_redirects=False
+            "/api/mcp/chat" if direct else "/api/mcp/tasks",
+            json=body if direct else {"method": method, **body},
+            headers=headers, follow_redirects=False,
         )
         if response.status_code == 401:
             q._authorize(response)
@@ -49,8 +74,19 @@ def send(q, method, **body):
         result = response.json()["data"]
         if not isinstance(result, dict):
             raise ValueError
+        proof = result.pop("chatTicket", None)
+        if proof and headers and method == "prepare" and result.get("state") == "pending":
+            validate_receipt(result, body["id"])
+            if (result.get("action") == "create" and isinstance(result.get("preview"), dict)
+                    and result["preview"] and isinstance(proof, str)
+                    and re.fullmatch("[0-9a-f]{64}", proof)):
+                if len(q.chat_tickets) >= 128:
+                    q.chat_tickets.pop(next(iter(q.chat_tickets)))
+                q.chat_tickets[body["id"]] = (channel, proof, result["chatExpiresAt"])
         return result
     except (httpx.HTTPError, KeyError, ValueError) as exc:
+        if method == "chat":
+            raise Problem(f"提交结果未知，请仅查询原操作 {body['id']}，不要重发决定或新建草稿。") from exc
         if method == "prepare":
             raise Problem(
                 f"预览结果未知，请用 get_operation_status 查询 {body['id']}，勿重新创建。"
@@ -58,21 +94,68 @@ def send(q, method, **body):
         raise Problem("无法核验站点响应，请稍后查询状态。") from exc
 
 
+def chat_decision(q, key, decision):
+    """Only an opted-in bridge with the original connection's proof can submit."""
+    channel = chat_channel(q)
+    ticket = q.chat_tickets.get(key) if channel else None
+    if decision != "cancel" and ticket and ticket[0] == channel:
+        result = operation(q, "chat", key, choice=decision, proof=ticket[1])
+        if result["state"] == "pending":
+            raise Problem("尚未取得最终回执，请按原编号查询。")
+        return result
+    current = operation(q, "status" if decision == "cancel" else "preview", key)
+    return chat_handoff(current, decision)
+
+
+def chat_handoff(current, decision):
+    if current["state"] != "pending":
+        return {**current, "notice": "原操作已经结束，未重复执行。"}
+    if decision == "cancel":
+        current.pop("confirmationUrl", None)
+        current.pop("chatConfirmation", None)
+        return {**current, "chatDecision": decision, "notice": "⏸️ 已暂缓，草稿保留至到期。"}
+    if not isinstance(current.get("preview"), dict) or not current["preview"]:
+        raise Problem("未收到完整预览，请按原编号核对。")
+    choice = "确认" if decision == "accept" else "拒绝"
+    return {
+        **current,
+        "chatDecision": decision,
+        "requiresIndependentConfirmation": True,
+        "notice": f"尚未{choice}。请本人打开确认页核对后选择「{choice}」，再查原回执。",
+    }
+
+
 def operation(q, method, key, **args):
     data = send(q, method, id=key, **args)
-    if data.get("operationId") != key or data.get("state") not in (
+    validate_receipt(data, key)
+    if data["state"] == "pending":
+        data["confirmationUrl"] = str(q.client.base_url.join("/mcp/confirm/" + key))
+        channel = chat_channel(q)
+        entry = q.chat_tickets.get(key) if channel else None
+        if entry and entry[0] == channel:
+            data.update(chatExecution=True, chatExpiresAt=entry[2], requiresIndependentConfirmation=False)
+        describe_pending(data)
+    return data
+
+
+def validate_receipt(data, key):
+    if not isinstance(data, dict) or not key or data.get("operationId") != key or data.get("state") not in (
         "pending",
         "declined",
         "done",
         "expired",
     ):
         raise Problem("返回的操作或状态不匹配，请核对。")
-    if data["state"] == "pending":
-        data["confirmationUrl"] = str(q.client.base_url.join("/mcp/confirm/" + key))
-        data["notice"] = (
-            "未执行。本人可在已配对的客户端、独立终端或浏览器核对后决定。不要向 AI 发送凭据。"
-        )
-    return data
+
+
+def describe_pending(data):
+    data["chatConfirmation"] = pending_summary(data)
+    if data.get("chatExecution"):
+        data.pop("confirmationUrl", None)
+        data["notice"] = ("请展示完整摘要，等待本人下一条明确回复。仅原连接可提交决定。"
+                          if data.get("preview") else "只查到状态，需先展示原编号完整预览。")
+    else:
+        data["notice"] = "请直接展示对话摘要和确认页链接。本人在网站核对并选择，聊天回复不会提交决定。"
 
 
 def prepare(q, key, **payload):
@@ -90,8 +173,10 @@ def targets(member_ids, group_ids, assignments):
 
 class Actions:
     @task_tool
-    def list_project_groups(self) -> dict:
-        """列出项目小组、内部成员编号和本人管理权限。省略学号。"""
+    def list_project_groups(self, name: Annotated[str, Field(min_length=1, max_length=40)] | None = None) -> dict:
+        """列出项目小组、内部成员编号和本人管理权限。省略学号。传 name 时只返回匹配小组名与编号。"""
+        if name is not None:
+            return {"groups": candidates(self, "group", name)[:10]}
         return {
             "groups": [
                 {
@@ -241,7 +326,7 @@ class Actions:
         self,
         title: Annotated[str, Field(min_length=1, max_length=120)],
         description: Text,
-        member_ids: Targets,
+        member_ids: Targets | None = None,
         deadline: str | None = None,
         delivery: Literal["individual", "shared"] = "individual",
         kind: Literal["assigned", "announcement"] = "assigned",
@@ -250,10 +335,15 @@ class Actions:
         assignments: list[Assignment] | None = None,
         file_ids: Files | None = None,
         request_id: Key | None = None,
+        member_names: Names | None = None,
+        group_names: Names | None = None,
     ) -> dict:
-        """预览新任务，不发布。使用已核实的内部成员编号和带时区的 ISO 截止时间。附件限本人已上传编号。"""
-        if deadline is not None and datetime.fromisoformat(deadline).tzinfo is None:
-            raise Problem("截止时间需带时区，例如 2027-01-05T20:00:00+08:00。")
+        """预览新任务，不发布。北京时间截止，如下周五下午五点或带时区的 ISO 时间。附件限本人已上传编号。 可用 member_names、group_names 代替对应编号。只有唯一全名自动匹配。"""
+        resolved = roster(self, member_ids, group_ids, member_names, group_names, allow_empty=kind == "announcement")
+        if isinstance(resolved, dict):
+            return resolved
+        member_ids, group_ids = resolved
+        deadline = deadline_at(deadline)
         task = dict(
             title=title,
             description=description,
@@ -270,12 +360,18 @@ class Actions:
     def prepare_assign_task(
         self,
         task_id: ID,
-        member_ids: Targets,
-        group_ids: Targets,
+        member_ids: Targets | None = None,
+        group_ids: Targets | None = None,
         assignments: list[Assignment] | None = None,
         request_id: Key | None = None,
+        member_names: Names | None = None,
+        group_names: Names | None = None,
     ) -> dict:
-        """发布者预览替换完整名单，非追加。先查 get_task_actions，保留不变的成员和小组。省略分工沿用保留者，空列表清除。"""
+        """发布者预览替换完整名单，非追加。先查 get_task_actions，保留不变的成员和小组。省略分工沿用保留者，空列表清除。 可用 member_names、group_names 代替对应编号。只有唯一全名自动匹配。"""
+        resolved = roster(self, member_ids, group_ids, member_names, group_names)
+        if isinstance(resolved, dict):
+            return resolved
+        member_ids, group_ids = resolved
         return prepare(
             self,
             request_id,
@@ -337,9 +433,8 @@ class Actions:
         claims_open: Annotated[bool, Field(strict=True)] = False,
         request_id: Key | None = None,
     ) -> dict:
-        """仅发布者可预览重开已撤销或已完成的任务。先查 canReopen。截止时间用带时区的 ISO 时间，无截止传 null。仅公告可显式恢复领取。原轮历史保留，新一轮需重新提交验收。"""
-        if deadline is not None and datetime.fromisoformat(deadline).tzinfo is None:
-            raise Problem("截止时间需带时区，无截止时间请传 null。")
+        """仅发布者可预览重开已撤销或已完成的任务。先查 canReopen。截止支持明天下午五点或带时区的 ISO 时间，无截止传 null。仅公告可显式恢复领取。原轮历史保留，新一轮需重新提交验收。"""
+        deadline = deadline_at(deadline)
         actions = send(self, "actions", taskId=task_id)
         if "canReopen" not in actions:
             raise Problem("此站点尚未支持 MCP 重开，请使用网站任务详情。")
@@ -376,9 +471,8 @@ class Actions:
     def prepare_change_deadline(
         self, task_id: ID, deadline: str | None, request_id: Key | None = None
     ) -> dict:
-        """预览修改截止时间。使用带时区的 ISO 时间，明确取消截止时传 null。"""
-        if deadline is not None and datetime.fromisoformat(deadline).tzinfo is None:
-            raise Problem("截止时间需带时区。")
+        """预览修改截止时间。使用北京时间如明天下午五点或带时区的 ISO 时间，明确取消截止时传 null。"""
+        deadline = deadline_at(deadline)
         return prepare(
             self, request_id, action="deadline", taskId=task_id, deadline=deadline
         )
@@ -428,6 +522,13 @@ class Actions:
         return send(self, "history", pending=True, offset=0)
 
     @task_tool
+    def decide_operation_in_chat(
+        self, operation_id: Key, decision: ChatDecision
+    ) -> dict:
+        """仅在完整展示原草稿后，本人下一条明确回复确认、拒绝或暂缓时调用。chatExecution 为 true 时 accept 会实际发布并可能通知成员，decline 作废，cancel 暂缓。其他草稿仍需独立确认。"""
+        return chat_decision(self, operation_id, decision)
+
+    @task_tool
     def get_operation_history(
         self, offset: Annotated[int, Field(strict=True, ge=0, le=100000)] = 0
     ) -> dict:
@@ -457,7 +558,7 @@ class Actions:
 def dispatch_action(q, name, args):
     if not getattr(q, "task_proposals", False):
         return {
-            "error": "任务预览未开启。请本人在终端用 ./henubci.command login --tasks 明确开启。"
+            "error": "当前连接未启用任务预览。请核对登录端版本和授权。"
         }
     try:
         return {"data": TASK_TOOLS[name](q, **args)}

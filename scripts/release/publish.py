@@ -7,7 +7,7 @@ import subprocess
 import time
 import zipfile
 
-from common import (NAME, REPO, URL, asset_url, lobe_manifest, match_record, registry,
+from common import (channels, NAME, REPO, URL, asset_url, lobe_manifest, match_record, registry,
                     require, sha, stable, stem, version)
 
 
@@ -41,6 +41,18 @@ def output(key, value):
 def plan(event_tag, dry):
     release = latest()
     ver = stable(release)
+    if not event_tag and os.getenv("GITHUB_EVENT_NAME") == "push":
+        tag = os.environ["GITHUB_REF_NAME"]
+        if not tag.startswith("v") or "-" in tag or ".dev" in tag:
+            return
+        if version(tag[1:]) > version(ver) and version(tag[1:]) >= (0, 13, 0):
+            check_tag(tag)
+            require(not registry(tag[1:]), "Registry version already exists")
+            output("version", tag[1:])
+            output("python", "true")
+            output("create", "true")
+            return
+        event_tag = tag
     if event_tag and event_tag != release["tag_name"]:
         print("Ignoring superseded release")
         return
@@ -58,6 +70,8 @@ def plan(event_tag, dry):
     require(dry or not release.get("immutable"), "Release assets are locked")
     check_tag("v" + ver)
     output("version", ver)
+    if version(ver) >= (0, 13, 0):
+        output("python", "true")
     print(f"Selected v{ver}, dry run: {dry}")
 
 
@@ -74,7 +88,7 @@ def validated_files(directory, ver):
     expected.update(version=ver, websiteUrl=f"{URL}/releases/tag/v{ver}")
     expected["packages"] = [{"registryType": "mcpb", "identifier": asset_url(ver, files[2].name),
                              "fileSha256": sha(files[2].read_bytes()), "transport": {"type": "stdio"}}]
-    require(json.loads(server.read_text()) == expected, "Unexpected server metadata")
+    require(json.loads(server.read_text()) == channels(expected, ver), "Unexpected server metadata")
     data = json.loads(plugin.read_text())
     require(data == lobe_manifest(ver, data["tools"], data["prompts"], data["resources"],
                                   sha(files[0].read_bytes())), "Unexpected LobeHub metadata")
@@ -96,6 +110,12 @@ def check_zip(existing, built, ver):
 
 def upload(directory, ver):
     files = validated_files(directory, ver)
+    if os.getenv("CREATE_RELEASE") == "true":
+        check_tag("v" + ver)
+        prior = stable(latest())
+        if version(prior) < version(ver):
+            subprocess.run(["gh","release","create","v"+ver,"-R",REPO,"--verify-tag","--generate-notes",
+                            "--title","HenuBCI MCP v"+ver,"--latest"],check=True)
     current = target(latest(), ver)
     tag = "v" + ver
     check_tag(tag)

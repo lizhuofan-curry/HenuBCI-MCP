@@ -24,7 +24,7 @@
 | 启动方式 | 场景 |
 | --- | --- |
 | `--dynamic` 或 `--dynamic --demo` | `daily` 日常、`meeting` 组会、`evidence` 证据、`calendar` 排期、`records` 记录、`files` 附件、`watch` 关注、`research` 知识检索、`reports` 周月报 |
-| `--dynamic --tasks` | 在上面九组之外增加 `workflow` 交付建议、 `assign` 分工、`manage` 任务管理、`delivery` 交付、`personal` 个人事务、`uploads` 上传、`receipts` 回执 |
+| `--dynamic --tasks` | 在上面九组之外增加 `workflow` 交付建议、 `assign` 分工、`manage` 任务管理、`delivery` 交付、`personal` 个人事务、`uploads` 上传、`receipts` 回执、`chat` 对话摘要 |
 
 查看完整目录可用 `./henubci.command catalog --dynamic --tasks`。普通模式下服务不展示也不接受任务组。文件保存、缓存清理和关注等仍可能影响本机。任务模式与模拟模式互斥，仍需本人授权登录、业务权限和原有确认流程。若结果不明，按原编号查回执，勿重复发起。
 
@@ -77,8 +77,9 @@ PY
 | `--tasks --profile delivery` | 18 |
 | `--profile research` | 9 |
 | `--profile reports` | 8 |
-| `--tasks --profile workflow` | 19 |
+| `--tasks --profile workflow` | 20 |
+| `--tasks --profile chat` | 82 |
 
-上方 9 个基础场景和 7 个任务场景均可固定加载。多个组用英文逗号连接，不加空格，工具自动去重。组合包含任意任务组时必须带 `--tasks`，只有基础组时必须去掉它。固定组和动态组中的 `get_task_changes` 默认仅比较，显式传 `advance=true` 才推进本机基线。未分组的旧入口保留原默认值。
+上方 9 个基础场景和 8 个任务场景均可固定加载。多个组用英文逗号连接，不加空格，工具自动去重。组合包含任意任务组时必须带 `--tasks`，只有基础组时必须去掉它。固定组和动态组中的 `get_task_changes` 默认仅比较，显式传 `advance=true` 才推进本机基线。未分组的旧入口保留原默认值。
 
-固定组不带两个动态入口。完整模式保持基础 45 项、带 `--tasks` 共 88 项。动态模式的每组数量包含首页入口，多个组会共享同一工具。
+固定组不带两个动态入口。完整模式保持基础 45 项、带 `--tasks` 共 89 项。动态模式的每组数量包含首页入口，多个组会共享同一工具。

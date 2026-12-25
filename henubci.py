@@ -48,9 +48,9 @@ def parse(argv):
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--demo", action="store_true", help="只在隔离模拟数据中查询")
     sub = parser.add_subparsers(required=True, dest="command")
-    login = sub.add_parser("login", help="保持登录，默认只读")
+    login = sub.add_parser("login", help="保持统一登录，查询与任务摘要共用一个连接")
     login.add_argument(
-        "--tasks", action="store_true", help="允许生成任务预览，不能确认"
+        "--tasks", action="store_true", help="兼容旧命令，统一登录已默认启用"
     )
     for local in ("catalog", "config"):
         p = sub.add_parser(local, help="查看工具目录" if local == "catalog" else "只打印配置，不写入客户端")
@@ -85,8 +85,10 @@ def parse(argv):
             and cmd not in ("create", "upload", "group", "import-schedule")
         ):
             p.add_argument("task_id", type=int)
-        if cmd in ("preview", "result", "wait", "decide", "decline"):
+        if cmd in ("preview", "result", "wait", "decide", "decline", "chat-decide"):
             p.add_argument("operation_id")
+        if cmd == "chat-decide":
+            p.add_argument("decision", choices=("accept", "decline", "cancel"))
         if tool.startswith("prepare_") and cmd != "upload":
             p.add_argument("--request-id", help="同一预览重试复用相同 UUID")
         if cmd == "pair":
@@ -312,7 +314,7 @@ def main(argv):
         return 0
     if cmd == "login":
         prepare_terminal()
-        with session(tasks=args["tasks"]):
+        with session(tasks=True):
             threading.Event().wait()
         return 0
     machine = args.pop("json")
@@ -495,8 +497,13 @@ def main(argv):
                 )
             )
         )
+        if data.get("chatConfirmation"):
+            print(clean(data["chatConfirmation"]))
+        if data.get("notice"):
+            print(clean(data["notice"]))
         if data.get("confirmationUrl"):
-            print(clean(data["notice"]), data["confirmationUrl"], sep="\n")
+            print(data["confirmationUrl"])
+        if data["state"] == "pending":
             print("查询回执  ./henubci.command result", data["operationId"])
     else:
         print(clean(json.dumps(data, ensure_ascii=False, indent=2)))

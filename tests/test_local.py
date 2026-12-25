@@ -115,6 +115,46 @@ class Tests(unittest.TestCase):
             q=login(client,"demo","test")
             self.assertEqual(q.me,1)
             self.assertNotIn("PRIVATE",str(q.list_work_records()))
+
+    def test_login_retries_transient_transport_failure(self):
+        attempts = 0
+
+        def fake(request):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise httpx.ConnectError("temporary TLS reset", request=request)
+            if request.url.path.endswith("/username"):
+                return httpx.Response(200,headers={"Set-Cookie":"fixture=test; Path=/; Secure"})
+            if request.url.path == "/api/students":
+                return httpx.Response(200,json={"data":[{"id":1,"studentNo":"demo"}]})
+            return respond(request)
+
+        with httpx.Client(base_url=ORIGIN,transport=httpx.MockTransport(fake)) as client:
+            q=login(client,"demo","test")
+            self.assertEqual(q.me,1)
+            self.assertEqual(attempts,4)
+
+    def test_no_login_replay_after_possible_send(self):
+        for fault in (httpx.ReadError, httpx.WriteError, httpx.ConnectError, 401, 429):
+            posts = []
+
+            def fake(request):
+                if request.method == "POST":
+                    posts.append(request.url.path)
+                    if isinstance(fault, int):
+                        return httpx.Response(fault)
+                    if fault is httpx.ConnectError:
+                        return httpx.Response(200, headers={"Set-Cookie": "fixture=test; Path=/; Secure"})
+                raise fault("interrupted", request=request)
+
+            with self.subTest(fault=fault), httpx.Client(
+                base_url=ORIGIN, transport=httpx.MockTransport(fake)
+            ) as client:
+                with self.assertRaises(Problem):
+                    login(client, "demo", "test")
+                self.assertEqual(posts, ["/api/auth/sign-in/username"])
+
     def test_filters(self):
         q=fixture()
         self.assertEqual(q.get_my_schedule()["courses"][0]["name"],"示例课程")

@@ -305,6 +305,7 @@ class Center(QMainWindow):
         line.addWidget(self.reload)
         self.account = btn("登录", self.account_action)
         if not self.demo:
+            line.addWidget(btn("对话配对", self.open_card_pair))
             line.addWidget(self.account)
         main.addWidget(bar)
         self.banner = label("", "alert", True)
@@ -347,6 +348,12 @@ class Center(QMainWindow):
             self.tray.activated.connect(self.activate)
             self.tray.show()
         self.home()
+
+    def open_card_pair(self):
+        from PySide6.QtCore import QProcess
+        if not QProcess.startDetached(sys.executable, ["-B", "-m", "henubci_mcp.ui.card_pair"],
+                                      str(Path(__file__).resolve().parents[2]))[0]:
+            QMessageBox.warning(self, "HenuBCI", "独立配对进程未启动。")
 
     def tick(self):
         if QApplication.activeModalWidget():
@@ -531,7 +538,7 @@ class Center(QMainWindow):
         box = self.page(
             "home",
             "连接个人账号",
-            "只在可信的个人设备上使用。登录后，连接本机的 AI 客户端可以发起查询。",
+            "仅在可信设备使用。登录后 AI 可查询并向网站提交任务、工作记录、消息和课程等草稿。默认由本人独立确认。",
             self.home,
         )
         if message:
@@ -552,8 +559,13 @@ class Center(QMainWindow):
         password.setClearButtonEnabled(False)
         for field in [address, user, password]:
             form.addWidget(field)
-        consent = QCheckBox("我已核对网站地址，并允许将查询结果提供给本机所选 AI 客户端和模型")
+        consent = QCheckBox("已核对网站，允许所选 AI 客户端和模型获取查询结果并提交草稿")
         form.addWidget(consent)
+        chat = QCheckBox("可选 · 授权对话执行 15 分钟")
+        form.addWidget(chat)
+        form.addWidget(label("授权后，本机 chat 客户端可直接发布或拒绝该连接新建的任务和公告，可能通知成员。网站无法验证回复是否本人输入。未获网站授权时保留独立确认。", "muted"))
+        address.textChanged.connect(lambda: chat.setChecked(False))
+        user.textChanged.connect(lambda: chat.setChecked(False))
 
         def submit():
             if not consent.isChecked():
@@ -564,7 +576,7 @@ class Center(QMainWindow):
                 return self.notice(str(err))
             secret = password.text()
             password.clear()
-            self.send("login", dict(origin=origin, user=user.text(), password=secret), self.home_data)
+            self.send("login", dict(origin=origin, user=user.text(), password=secret, chat=chat.isChecked()), self.home_data)
 
         address.textChanged.connect(lambda: consent.setChecked(False))
         password.returnPressed.connect(submit)

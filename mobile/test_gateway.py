@@ -1,0 +1,425 @@
+"""Only simulated members. Browser decisions below never run against a network origin."""
+import asyncio
+from contextlib import asynccontextmanager
+import base64
+import hashlib
+import re
+import secrets
+import unittest
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+import httpx
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+from starlette.testclient import TestClient
+
+from henubci_mcp.portable import authorized, endpoint, proxy
+from mcp.shared.memory import create_connected_server_and_client_session
+from . import test_claude
+from .app import SESSION
+from .claude import create
+from .gateway import AUTH, RESOURCE, MultiProvider, BOTH, READ, ALL, WORKSPACE
+
+ORIGIN = test_claude.ORIGIN
+URL = ORIGIN + RESOURCE
+TARGET = "http://127.0.0.1:55117/callback"
+BROWSER = {"origin": ORIGIN}
+
+
+class Gateway(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        self.active = True
+        self.app = create("lab.test", httpx.MockTransport(self.site), provider=MultiProvider)
+        self.c = self.enterContext(TestClient(self.app, base_url=ORIGIN))
+
+    def site(self, req):
+        if req.url.params.get("section") == "courses":
+            return httpx.Response(200, json={"data": {"day": "2026-01-01", "courses": 1, "rows": [
+                dict(title="模拟课", location="教室", start="08:00", finish="08:45", teacher="hidden")]}})
+        return test_claude.ConnectorTests.site(self, req)
+
+    def register(self, target=TARGET):
+        return self.c.post(AUTH + "/register", json={"redirect_uris": [target]})
+
+    def issue(self, choice="read", scopes=BOTH, target=TARGET, pinned=None, logout=False, minutes=None, **changes):
+        cid = pinned or self.register(target).json()["client_id"]
+        verifier = secrets.token_urlsafe(48)
+        query = dict(client_id=cid, redirect_uri=target, response_type="code", resource=URL,
+                     scope=scopes, state="state", code_challenge_method="S256",
+                     code_challenge=base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode())
+        self.c.cookies.set(SESSION, "fixture")
+        page = self.c.get(AUTH + "/authorize", params=query)
+        self.assertEqual(page.headers["referrer-policy"], "same-origin")
+        self.assertIn("A&lt;test&gt;", page.text)
+        form = {"csrf": re.search('name="csrf" value="([^"]+)', page.text)[1], "choice": choice}
+        if minutes is not None:
+            form["minutes"]=minutes
+        self.assertEqual(self.c.post(AUTH + "/consent", data=form).status_code, 403)
+        self.assertEqual(self.c.post(AUTH + "/consent", data=form, headers={"origin": "null"}).status_code, 403)
+        r = self.c.post(AUTH + "/consent", data=form, headers=BROWSER, follow_redirects=False)
+        self.c.cookies.clear()
+        if (choice == "draft" and scopes == READ) or (choice == "full" and scopes != ALL):
+            self.assertEqual(r.status_code, 400)
+            return
+        self.assertEqual(r.status_code, 303)
+        params = parse_qs(urlsplit(r.headers["location"]).query)
+        if choice == "deny":
+            self.assertNotIn("code", params)
+            return
+        data = dict(grant_type="authorization_code", resource=URL, code=params["code"][0],
+                    redirect_uri=target, code_verifier=verifier, client_id=cid)
+        if logout:
+            self.active = False
+        r = self.c.post(AUTH + "/token", data=data | changes)
+        if changes or logout:
+            self.assertGreaterEqual(r.status_code, 400)
+            return
+        self.assertEqual(r.status_code, 200, r.text[:50] if r.status_code != 200 else "")
+        self.assertNotEqual(self.c.post(AUTH + "/token", data=data).status_code, 200)
+        return cid, r.json()
+
+    def rpc(self, token, name=None, **args):
+        payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        if name:
+            payload.update(method="tools/call", params=dict(name=name, arguments=args))
+        return self.c.post(RESOURCE, json=payload, headers={
+            "authorization": "Bearer " + token["access_token"], "accept": "application/json, text/event-stream"})
+
+    def test_extended_scopes_are_not_inherited(self):
+        from henubci_mcp.remote_catalog import SUPPORTED, QUERIES, BASIC
+        self.issue("full", BOTH)
+        self.issue("full", WORKSPACE)
+        for mode, expected in (("workspace", QUERIES | BASIC), ("full", SUPPORTED)):
+            _, token = self.issue(mode, ALL)
+            tools = self.rpc(token).json()["result"]["tools"]
+            self.assertEqual({t["name"] for t in tools}, expected)
+            for tool in tools:
+                self.assertNotIn("request_id", tool["inputSchema"]["properties"])
+                if mode == "workspace":
+                    self.assertTrue(tool["annotations"]["readOnlyHint"])
+            for tool in ("confirm_task", "request_task_confirmation", "list_pending_operations",
+                         "get_operation_history", "download_attachment"):
+                self.assertTrue(self.rpc(token, tool).json()["result"]["isError"])
+            if mode == "workspace":
+                self.assertTrue(self.rpc(token, "prepare_complete_task", task_id=1).json()["result"]["isError"])
+        self.assertNotIn("/api/mcp/tasks", self.calls)
+
+    def test_short_grant_cannot_refresh_after_limit(self):
+        import time
+        cid, token = self.issue(minutes="15")
+        self.assertEqual(self.rpc(token).status_code,200)
+        form = dict(grant_type="refresh_token", client_id=cid, resource=URL, refresh_token=token["refresh_token"])
+        with patch("time.time",return_value=time.time()+901):
+            self.assertGreaterEqual(self.c.post(AUTH+"/token",data=form).status_code,400)
+            self.assertEqual(self.rpc(token).status_code,401)
+
+    def test_pat_grants(self):
+        self.c.cookies.set(SESSION, "fixture")
+        path = AUTH + "/manage"
+        def post(**data):
+            page = self.c.get(path)
+            nonce = re.search('name="csrf" value="([^"]+)',page.text)[1]
+            return self.c.post(path,headers=BROWSER,data=dict(csrf=nonce,**data))
+        for k,m in [("read","0"), ("draft","481"), ("bogus","60"), ("full","-1")]:
+            self.assertEqual(post(create_pat="yes",level=k,minutes=m).status_code,400)
+        for k,n in [("read",2), ("draft",5), ("workspace",32), ("full",63)]:
+            page=post(create_pat="yes",level=k,minutes="15")
+            self.assertIn("no-store",page.headers["cache-control"])
+            token={"access_token":re.search("<code>([^<]+)",page.text)[1]}
+            self.assertNotIn(token["access_token"],self.c.get(path).text)
+            cid=re.search(r"pat:[a-zA-Z0-9_-]{12}",page.text)[0]
+            tools=self.rpc(token).json()["result"]["tools"]
+            self.assertEqual(len(tools),n)
+            for tool in tools:
+                for hint in ["readOnlyHint","destructiveHint","idempotentHint"]:
+                    self.assertIs(type(tool["annotations"][hint]),bool)
+            self.assertTrue(self.rpc(token,"confirm_task").json()["result"]["isError"])
+            if k=="read":
+                self.assertTrue(self.rpc(token,"prepare_task").json()["result"]["isError"])
+            self.assertEqual(post(revoke=cid).status_code,200)
+            self.assertEqual(self.rpc(token).status_code,401)
+        import time
+        text=post(create_pat="yes",level="full",minutes="15").text
+        token={"access_token":re.search("<code>([^<]+)",text)[1]}
+        with patch("time.time",return_value=time.time()+901):
+            self.assertEqual(self.rpc(token).status_code,401)
+
+    def test_pat_owner_csrf_and_sign_out(self):
+        self.c.cookies.set(SESSION,"fixture")
+        path = AUTH + "/manage"
+        def csrf():
+            return re.search('name="csrf" value="([^"]+)',self.c.get(path).text)[1]
+        form = dict(create_pat="yes",minutes="30",level="workspace",csrf=csrf())
+        self.assertEqual(self.c.post(path,data=form).status_code,403)
+        response=self.c.post(path,headers=BROWSER,data=form)
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(self.c.post(path,headers=BROWSER,data=form).status_code,403)
+        cid=re.search(r"pat:[a-zA-Z0-9_-]{12}",response.text)[0]
+        token={"access_token":re.search("<code>([^<]+)",response.text)[1]}
+        from unittest.mock import AsyncMock
+        with patch("mobile.claude.Site.identity",new=AsyncMock(return_value=("other","模拟其他人"))):
+            self.assertNotIn(cid,self.c.get(path).text)
+            self.assertEqual(self.c.post(path,headers=BROWSER,data=dict(revoke=cid,csrf=csrf())).status_code,400)
+        self.assertEqual(self.rpc(token).status_code,200)
+        self.active=False
+        self.assertEqual(self.rpc(token).status_code,401)
+        self.active=True
+        self.assertEqual(self.rpc(token).status_code,401)
+
+    def test_names_dates_and_no_implicit_commit(self):
+        import json
+        _, writer = self.issue("full",ALL)
+        writes = []
+        def fixture(req):
+            if req.url.path == "/api/my/workbench":
+                return httpx.Response(200,json={"data":dict(memberId=1,todo=0)})
+            if req.url.path == "/api/groups":
+                return httpx.Response(200,json={"data":[dict(name="算法组",id=12,members=[])]})
+            if req.url.path == "/api/mcp/tasks":
+                body=json.loads(req.content)
+                writes.append(body)
+                return httpx.Response(200,json={"data":dict(operationId=body["id"],state="pending")})
+            return self.site(req)
+        def submit(group,when):
+            return self.rpc(writer,"prepare_create_task",title="模拟",description="联测",
+                            group_names=[group],deadline=when).json()["result"]["structuredContent"]
+        with patch.object(httpx.MockTransport,"handle_async_request",new=self.mock_backend(fixture)):
+            self.assertEqual(submit("算法组","下周五晚上")["field"],"deadline")
+            self.assertEqual(submit("算法","下周五下午五点")["reason"],"partial")
+            self.assertFalse(writes)
+            self.assertEqual(submit("算法组","下周五下午五点")["state"],"pending")
+            self.assertEqual(len(writes),1)
+            self.assertEqual(writes[0]["method"],"prepare")
+            self.assertEqual(writes[0]["input"]["task"]["groupIds"],[12])
+            self.assertTrue(writes[0]["input"]["task"]["deadline"].endswith("17:00:00+08:00"))
+
+    def test_http_guides(self):
+        for scope,count in [("full",5),("workspace",5),("read",1)]:
+            _, token=self.issue(scope,ALL)
+            def rpc(method, **params):
+                r=self.c.post(RESOURCE,json=dict(method=method,id=5,jsonrpc="2.0",params=params),
+                    headers={"authorization":"Bearer "+token["access_token"],"accept":"application/json, text/event-stream"})
+                return r.json()["result"]
+            prompts=rpc("prompts/list")["prompts"]
+            self.assertEqual(len(prompts),count)
+            for item in prompts:
+                self.assertTrue(rpc("prompts/get", name=item["name"])["messages"])
+            resources=rpc("resources/list")["resources"]
+            self.assertEqual(len(resources),5)
+            self.assertIn("henubci://guide/start-here", {r["uri"] for r in resources})
+            self.assertIn("text",rpc("resources/read",uri=resources[0]["uri"])["contents"][0])
+
+    def test_workspace_reads_without_write_service(self):
+        _, reader = self.issue("workspace", WORKSPACE)
+        paths = []
+        def fixture(req):
+            paths.append(req.url.path)
+            return httpx.Response(200, json={"data": {
+                "memberId": 1, "day": "2026-01-01", "todo": 0, "due": 0, "review": 0, "courses": 1,
+            }})
+        with patch.object(httpx.MockTransport, "handle_async_request", new=self.mock_backend(fixture)):
+            reply = self.rpc(reader, "get_my_dashboard").json()["result"]["structuredContent"]
+            self.assertEqual(reply["courses"], 1)
+            self.assertNotIn("memberId", reply)
+            self.assertEqual(set(paths), {"/api/my/workbench"})
+
+    def test_client_bound_operation_and_retry(self):
+        import json
+        _, a = self.issue("full", ALL)
+        _, b = self.issue("full", ALL)
+        seen = []
+        def fixture(req):
+            if req.url.path != "/api/mcp/tasks":
+                return self.site(req)
+            self.assertNotIn("authorization", req.headers)
+            body = json.loads(req.content)
+            if body["method"] == "permissions":
+                return httpx.Response(200, json={"data": {"memberId": 1}})
+            seen.append(body)
+            return httpx.Response(200, json={"data": {
+                "operationId": body["id"], "state": "pending", "preview": {"ticket": "private"},
+            }})
+        with patch.object(httpx.MockTransport, "handle_async_request",
+                          new=self.mock_backend(fixture)):
+            for _ in range(2):
+                result = self.rpc(a, "prepare_complete_task", task_id=7).json()["result"]
+                self.assertNotIn("private", str(result))
+                self.assertEqual(result["structuredContent"]["state"], "pending")
+            key = seen[0]["id"]
+            self.assertIn(key[-6:], result["structuredContent"]["chatConfirmation"])
+            self.assertTrue(result["structuredContent"]["confirmationUrl"].endswith("/mcp/confirm/" + key))
+            self.assertEqual(seen[1]["id"], key)
+            for tool in ("get_operation_preview", "get_operation_status"):
+                self.assertTrue(self.rpc(b, tool, operation_id=key).json()["result"]["isError"])
+                self.assertFalse(self.rpc(a, tool, operation_id=key).json()["result"]["isError"])
+            self.assertEqual([b["method"] for b in seen], ["prepare", "prepare", "preview", "status"])
+
+    @staticmethod
+    def mock_backend(callback):
+        async def handle(transport, req):
+            await req.aread()
+            return callback(req)
+        return handle
+
+    def test_consent_scopes_and_independent_revoke(self):
+        a, reader = self.issue()
+        b, writer = self.issue("draft", target="http://localhost:55771/oauth")
+        self.assertEqual(reader["scope"], READ)
+        self.assertEqual(writer["scope"], BOTH)
+        self.assertEqual({t["name"] for t in self.rpc(reader).json()["result"]["tools"]},
+                         {"get_my_task_summary", "get_today_courses"})
+        self.assertNotIn("hidden", self.rpc(reader, "get_today_courses").text)
+        self.assertIn("模拟课", self.rpc(reader, "get_today_courses").text)
+        args = dict(title="模拟", description="测试", executor_names=["测试成员"])
+        self.assertTrue(self.rpc(reader, "prepare_task", **args).json()["result"]["isError"])
+        self.assertNotIn("/api/mcp/tasks", self.calls)
+        self.assertEqual(len(self.rpc(writer).json()["result"]["tools"]), 5)
+        self.assertTrue(self.rpc(writer, "confirm_task").json()["result"]["isError"])
+        result = self.rpc(writer, "prepare_task", **args).json()["result"]["structuredContent"]
+        self.assertFalse(result["published"])
+        self.assertEqual(result["state"], "pending")
+        self.assertNotIn("private", str(result))
+        self.c.cookies.set(SESSION, "fixture")
+        page = self.c.get(AUTH + "/manage")
+        csrf = re.search('name="csrf" value="([^"]+)', page.text)[1]
+        self.assertEqual(self.c.post(AUTH + "/manage", headers=BROWSER,
+                                     data={"csrf": csrf, "revoke": b}).status_code, 200)
+        self.assertEqual(self.rpc(writer).status_code, 401)
+        self.assertEqual(self.rpc(reader).status_code, 200)
+        self.active = False
+        self.assertEqual(self.rpc(reader).status_code, 401)
+
+    def test_default_client_scope_cannot_be_escalated(self):
+        cid, token = self.issue(scopes=READ)
+        self.assertEqual(self.c.post(AUTH + "/revoke", data={
+            "client_id": cid, "token": token["access_token"]}).status_code, 200)
+        self.assertEqual(self.rpc(token).status_code, 401)
+        self.assertEqual(self.c.post(RESOURCE + "?access_token=none").status_code, 403)
+        self.assertEqual(self.c.post(AUTH + "/register", content=b"x" * 8193,
+                                     headers={"content-type": "application/json"}).status_code, 413)
+
+    def test_drafts_bound_to_registration(self):
+        _, first = self.issue("draft")
+        _, second = self.issue("draft")
+        draft = self.rpc(first, "prepare_task", title="模拟", description="测试",
+                         executor_names=["测试成员"]).json()["result"]["structuredContent"]
+        denied = self.rpc(second, "get_task_receipt", operation_id=draft["operationId"])
+        self.assertIn("error", denied.json()["result"]["structuredContent"])
+        self.assertEqual(self.calls.count("/api/mcp/tasks"), 1)
+
+    def test_logout_during_code_exchange(self):
+        self.issue(logout=True)
+
+    def test_pinned_https_and_revoke_all(self):
+        import os
+        with patch.dict(os.environ, {"HENUBCI_PUBLIC_CLIENTS": '{"lab":"https://client.test/callback"}'}):
+            with TestClient(create("lab.test", httpx.MockTransport(self.site), provider=MultiProvider),
+                            base_url=ORIGIN) as client, patch.object(self, "c", client):
+                _, first = self.issue(pinned="lab", target="https://client.test/callback")
+                _, second = self.issue("draft")
+                client.cookies.set(SESSION, "fixture")
+                page = client.get(AUTH + "/manage")
+                self.assertIn("lab · 仅查询", page.text)
+                self.assertIn("本机应用 · 查询和生成草稿", page.text)
+                form = {"csrf": re.search('name="csrf" value="([^"]+)', page.text)[1], "revoke_all": "yes"}
+                self.assertEqual(client.post(AUTH + "/manage", data=form, headers=BROWSER).status_code, 200)
+                for token in first, second:
+                    self.assertEqual(self.rpc(token).status_code, 401)
+
+    def test_logged_out_pages_can_be_sent_by_http11(self):
+        for path in ("/consent", "/manage"):
+            page = self.c.get(AUTH + path)
+            for value in page.headers.values():
+                self.assertEqual(value, value.strip())
+            self.assertTrue(page.headers["content-security-policy"].endswith("form-action 'self'"))
+
+    def test_refresh_and_replay(self):
+        cid, token = self.issue()
+        form = dict(grant_type="refresh_token", client_id=cid, resource=URL, refresh_token=token["refresh_token"])
+        self.assertEqual(self.c.post(AUTH + "/token", data=form | dict(scope=BOTH)).status_code, 400)
+        fresh = self.c.post(AUTH + "/token", data=form).json()
+        self.assertEqual(fresh["scope"], READ)
+        self.assertEqual(self.rpc(fresh).status_code, 200)
+        self.assertEqual(self.rpc(token).status_code, 401)
+        self.assertGreaterEqual(self.c.post(AUTH + "/token", data=form).status_code, 400)
+        self.assertEqual(self.rpc(fresh).status_code, 401)
+
+    def test_denied_and_wrong_target(self):
+        self.issue("deny")
+        self.issue("draft", scopes=READ)
+        self.issue(resource=ORIGIN + "/ai/mcp")
+        self.issue(code_verifier="x" * 48)
+        self.issue(redirect_uri=TARGET + "extra")
+        for callback in ["https://other.invalid/", "http://localhost:99999/cb",
+                         "http://127.0.0.1.fake:5432/", TARGET + "?token=q"]:
+            self.assertEqual(self.register(callback).status_code, 400)
+        self.assertEqual(self.c.post(RESOURCE).status_code, 401)
+        for invalid in [URL + "?test", "http://lab.test/connect/mcp", ORIGIN + "/ai/mcp"]:
+            with self.assertRaisesRegex(Exception, "HTTPS"):
+                endpoint(invalid)
+
+
+class PortableFlow(unittest.IsolatedAsyncioTestCase):
+    async def test_proxy_guides(self):
+        from mcp.types import Tool
+        from henubci_mcp.remote_catalog import SUPPORTED
+        tools=[Tool(name=n,inputSchema={"type":"object"}) for n in SUPPORTED]
+        async with create_connected_server_and_client_session(proxy(None,tools)) as client:
+            self.assertEqual(len((await client.list_prompts()).prompts),5)
+            self.assertTrue((await client.get_prompt("meeting_plan")).messages)
+            guides=(await client.list_resources()).resources
+            self.assertEqual(len(guides),5)
+            self.assertIn("start_here", {p.name for p in guides})
+            self.assertTrue((await client.read_resource(guides[0].uri)).contents[0].text)
+
+    async def test_real_sdk_discovery_and_loopback(self):
+        from .test_claude import ConnectorTests
+        fixture = ConnectorTests()
+        fixture.calls, fixture.active = [], True
+        app = create("lab.test", httpx.MockTransport(fixture.site), provider=MultiProvider)
+        transport = httpx.ASGITransport(app=app)
+
+        async def simulate_browser(url):
+            async with httpx.AsyncClient(transport=transport, base_url=ORIGIN, cookies={SESSION: "fixture"}) as browser:
+                page = await browser.get(url, follow_redirects=True)
+                form = {"csrf": re.search('name="csrf" value="([^"]+)', page.text)[1], "choice": "read"}
+                jump = await browser.post(AUTH + "/consent", data=form, headers=BROWSER)
+                target = jump.headers["location"]
+                self.assertTrue(target.startswith("http://127.0.0.1:"))
+                async with httpx.AsyncClient(trust_env=False) as loop:
+                    self.assertEqual((await loop.get(target)).status_code, 200)
+                return True
+
+        def open_browser(url):
+            return asyncio.run_coroutine_threadsafe(simulate_browser(url), event_loop).result(6)
+
+        event_loop = asyncio.get_running_loop()
+        async with app_for_test(app), authorized(URL, transport=transport) as client:
+            with patch("webbrowser.open", open_browser):
+                async with asyncio.timeout(12), streamable_http_client(URL, http_client=client, terminate_on_close=False) as (r,w,_):
+                    async with ClientSession(r,w) as session:
+                        await session.initialize()
+                        self.assertEqual(len((await session.list_tools()).tools), 2)
+                        self.assertFalse((await session.call_tool("get_my_task_summary", {})).isError)
+                        bridge = proxy(session, (await session.list_tools()).tools)
+                        async with create_connected_server_and_client_session(bridge) as local:
+                            self.assertEqual(len((await local.list_tools()).tools), 2)
+                            reply = await local.call_tool("get_my_task_summary", {})
+                            self.assertEqual(reply.structuredContent["counts"]["todo"], 0)
+                            self.assertTrue((await local.call_tool("prepare_task", {})).isError)
+
+
+@asynccontextmanager
+async def app_for_test(app):
+    receive = asyncio.Queue()
+    send = asyncio.Queue()
+    task = asyncio.create_task(app(dict(type="lifespan"), receive.get, send.put))
+    await receive.put(dict(type="lifespan.startup"))
+    assert (await asyncio.wait_for(send.get(), 5))["type"] == "lifespan.startup.complete"
+    try:
+        yield
+    finally:
+        await receive.put(dict(type="lifespan.shutdown"))
+        await asyncio.wait_for(task, 5)

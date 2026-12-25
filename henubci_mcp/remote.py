@@ -130,7 +130,7 @@ class Resource:
             ),
         )
 
-        @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+        @server.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True))
         async def get_remote_identity() -> dict[str, int]:
             """查看此授权主体绑定的成员编号。"""
             auth = get_access_token()

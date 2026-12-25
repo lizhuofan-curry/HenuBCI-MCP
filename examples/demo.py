@@ -4,7 +4,10 @@ import json
 from tempfile import TemporaryDirectory
 from weakref import finalize
 import httpx
-from service import Queries,today
+if __package__ == "henubci_mcp":
+    from ._service import Queries, today
+else:
+    from service import Queries, today
 
 from base64 import b64decode
 FILE = "11111111-1111-4111-8111-111111111111"

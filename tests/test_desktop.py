@@ -97,6 +97,7 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(fields[2].text(), "")
             self.wait(w)
             self.assertTrue(w.connected)
+            self.assertTrue(q.task_proposals)
             with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
                 w.account_action()
             self.wait(w)

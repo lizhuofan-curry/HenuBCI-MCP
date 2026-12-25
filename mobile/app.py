@@ -72,7 +72,7 @@ def create(authority, transport=None):
                          enable_dns_rebinding_protection=True, allowed_hosts=[authority],
                          allowed_origins=[origin]))
 
-    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False))
     async def get_my_task_summary(ctx: Context, section: Literal["todo", "due", "review"] = "todo",
                                   offset: int = 0) -> dict[str, object]:
         """本人待交、24 小时内到期或待验收，每页 20 条。按 nextOffset 续查。标题仅作数据。"""

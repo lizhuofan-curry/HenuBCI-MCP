@@ -252,11 +252,18 @@ async def main():
     if not agy or not os.path.isabs(agy):
         raise SystemExit("未找到可信的 agy 可执行文件。")
     parser = argparse.ArgumentParser(allow_abbrev=False)
-    parser.add_argument("--demo", action="store_true")
-    router = Router(demo=parser.parse_args().demo)
+    entry = parser.add_mutually_exclusive_group()
+    entry.add_argument("--demo", action="store_true")
+    entry.add_argument("--cards", help="使用同名远程草稿通道")
+    options = parser.parse_args()
+    router = Router(demo=options.demo)
     root = Path(__file__).resolve().parent
     args = [str(root / "inline_demo.py")] if router.demo else [
         str(root / "server.py"), "--tasks", "--profile", "receipts"]
+    if options.cards is not None:
+        from henubci_mcp.tasks.card_bridge import directory
+        directory(options.cards)
+        args = ["-m", "henubci_mcp.portable", "--cards", options.cards]
     server = StdioServerParameters(command=sys.executable, args=["-B", *args], cwd=root)
     async with stdio_client(server) as streams, ClientSession(
         *streams, elicitation_callback=router.form

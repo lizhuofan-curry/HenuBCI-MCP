@@ -56,7 +56,7 @@ class TestInteraction(unittest.TestCase):
 
     def test_only_paired_host_can_answer(self):
         tools = {t.name: t for t in make_server(tasks=True)._tool_manager.list_tools()}
-        self.assertEqual(len(tools), 88)
+        self.assertEqual(len(tools), 89)
         self.assertFalse(
             set(INTERACTIVE)
             & {t.name for t in make_server()._tool_manager.list_tools()}
@@ -201,7 +201,10 @@ class TestInteraction(unittest.TestCase):
 
     def test_wait_only_reads_receipt(self):
         call = Mock(return_value={"data": {"state": "pending"}})
-        self.assertEqual(wait_result(call, "key", 0)["state"], "pending")
+        result = wait_result(call, "key", 0)
+        self.assertEqual(result["state"], "pending")
+        self.assertTrue(result["waitTimedOut"])
+        self.assertNotIn("waitTimedOut", call.return_value["data"])
         call.assert_called_once_with("get_operation_status", {"operation_id": "key"})
 
     def test_cli_flags(self):

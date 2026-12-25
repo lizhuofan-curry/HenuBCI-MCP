@@ -65,7 +65,7 @@ class QuickDecision(HostForm):
     )
 
 
-def inline_form(view):
+def inline_form(view, *, allow_create=True):
     """Bind even a delayed host selection to one particular rendering."""
     token = view["operationId"][-6:] + " · " + secrets.token_hex(4)
     choices = (
@@ -79,13 +79,16 @@ def inline_form(view):
         decision: str = Field(
             title="本人决定",
             description="核对操作内容后选择。只有明确选择确认或拒绝才会改变状态。",
-            json_schema_extra={"enum": list(choices)},
+            json_schema_extra={"enum": list(choices if allow_create else choices[::2])},
         )
 
     def interpret(answer):
-        if answer.action != "accept" or answer.data.decision == choices[0]:
-            return "cancel", ("form_cancelled", "未明确选择执行或拒绝，保留草稿。")
-        if answer.data.decision == choices[1]:
+        if answer.action != "accept":
+            return "cancel", ("form_cancelled",
+                              "客户端没有返回任务决定，草稿保留。允许调用工具不会执行任务。")
+        if answer.data.decision == choices[0]:
+            return "cancel", ("form_cancelled", "已选择暂不处理，保留草稿。")
+        if allow_create and answer.data.decision == choices[1]:
             return "accept", None
         if answer.data.decision == choices[2]:
             return "decline", None
@@ -133,7 +136,7 @@ def handoff(reason, notice, key=None):
     return result
 
 
-def register_interactive(mcp, call, visible=None):
+def register_interactive(mcp, call, visible=None, *, pair_path=None):
     def expose(**options):
         def register(fn):
             if visible is None or fn.__name__ in visible:
@@ -173,7 +176,7 @@ def register_interactive(mcp, call, visible=None):
         return await recv()
 
     async def pair(ctx):
-        """应本人要求，在可信客户端显示终端配对表单。先在本机另开终端执行 pair，禁止在聊天收集配对码。"""
+        """应本人要求，在可信客户端显示终端配对表单。远程通道先在控制中心点击对话配对，本地通道使用 pair。禁止在聊天收集配对码。"""
         nonlocal reader, writer, host, paired_until, grants
         if not forms(ctx):
             return {
@@ -190,10 +193,10 @@ def register_interactive(mcp, call, visible=None):
             disconnect()
             try:
                 try:
-                    info = os.lstat(PAIR)
+                    info = os.lstat(pair_path or PAIR)
                 except FileNotFoundError:
                     return {"paired": False, "reason": "pair_not_started",
-                            "notice": "本人尚未在本目录启动 pair，或该次请求已结束。请使用独立终端核对。"}
+                            "notice": "请先在控制中心开启对话配对，或在本地任务模式启动 pair。"}
                 if (
                     not stat.S_ISSOCK(info.st_mode)
                     or info.st_uid != os.getuid()
@@ -201,9 +204,11 @@ def register_interactive(mcp, call, visible=None):
                 ):
                     raise ValueError("配对套接字权限异常。")
                 reader, writer = await asyncio.open_unix_connection(
-                    PAIR, limit=512 * 1024
+                    pair_path or PAIR, limit=512 * 1024
                 )
                 hello = await recv()
+                if pair_path and hello.get("match") is not True:
+                    raise ValueError("需要本机独立窗口配对。")
                 code = hello["compare"]
                 quick = hello.get("quick") is True
                 mode = (
@@ -281,6 +286,8 @@ def register_interactive(mcp, call, visible=None):
                     success = True
                     return packet["draft"]
                 view = packet["view"]
+                if pair_path and (packet.get("inline") is not True or view.get("action") not in INLINE_ACTIONS):
+                    raise ValueError("此操作不在对话确认范围内。")
                 nonce = packet["nonce"]
                 if len(nonce) != 32 or not all(x in "0123456789abcdef" for x in nonce):
                     raise ValueError("确认请求无效。")
@@ -302,7 +309,7 @@ def register_interactive(mcp, call, visible=None):
                 interpret = None
                 if packet.get("inline") is True and UUID.fullmatch(key) and view["action"] in INLINE_ACTIONS:
                     form, interpret = inline_form(view)
-                    message += "\n请在下方选择本次决定。关闭、取消或拒绝填写表单均保留草稿。"
+                    message += "\n请在下方选择本次决定。表单最多等待 120 秒，关闭、超时或取消填写均不提交决定。以原操作回执为准。"
                 elif not quick:
                     form = Decision
                     message += (
@@ -313,11 +320,17 @@ def register_interactive(mcp, call, visible=None):
                 else:
                     form = QuickDecision
                 try:
+                    deadline = time.monotonic() + 120
                     answer = await asyncio.wait_for(ctx.elicit(message, form), 120)
-                except (McpError, TimeoutError):
+                    if deadline <= time.monotonic() < paired_until:
+                        raise TimeoutError
+                except (McpError, TimeoutError) as error:
                     # No approval was submitted. Invalidate this challenge before
                     # handing off and keep a transport failure distinct from decline.
                     await exchange(nonce + " cancel")
+                    if isinstance(error, TimeoutError):
+                        return {"paired": False, **handoff("form_timeout",
+                                "表单等待超时，本次未提交决定。请查原操作回执，不要重新创建。", key)}
                     return {"paired": False, **handoff("form_interrupted",
                             "客户端表单中断，本次未执行。请本人在独立终端或网站核对。", key)}
                 except ValidationError:
@@ -358,9 +371,12 @@ def register_interactive(mcp, call, visible=None):
                     disconnect()
 
     def output(result):
+        if pair_path and "terminal" in result:
+            result.pop("terminal")
+            result["next"] = "请在原业务连接查询原编号回执，不自动重试或重新创建。"
         return {"source": "本人任务操作", "result": result}
 
-    @expose(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+    @expose(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False))
     async def get_confirmation_status(ctx: Context) -> dict[str, object]:
         """只读当前连接的原生表单能力、剩余配对时间和范围。不含账号或配对码，不发起配对。"""
         paired = host is ctx.session and active()
@@ -369,7 +385,7 @@ def register_interactive(mcp, call, visible=None):
             info.update(grants, validSeconds=max(0, int(paired_until-time.monotonic())))
         return output(info)
 
-    @expose(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False))
+    @expose(annotations=ToolAnnotations(readOnlyHint=False, idempotentHint=False, destructiveHint=False, openWorldHint=False))
     async def disconnect_confirmation_client(ctx: Context) -> dict[str, object]:
         """仅本人要求时解除当前 AI 连接的配对，不退出查询登录，不改变草稿。操作中请关闭表单后再解除。"""
         if lock.locked():
@@ -379,36 +395,36 @@ def register_interactive(mcp, call, visible=None):
         disconnect()
         return output({"disconnected": True, "paired": False})
 
-    @expose(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False))
+    @expose(annotations=ToolAnnotations(readOnlyHint=False, idempotentHint=False, destructiveHint=False))
     async def pair_confirmation_client(ctx: Context) -> dict[str, object]:
-        """应本人要求显示可信客户端配对表单。先在本机另开终端执行 pair，禁止在聊天收集配对码。"""
+        """应本人要求显示可信客户端配对表单。远程通道先在控制中心点击对话配对，本地通道使用 pair。禁止在聊天收集配对码。"""
         return output(await pair(ctx))
 
-    @expose(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True))
+    @expose(annotations=ToolAnnotations(readOnlyHint=False, idempotentHint=False, destructiveHint=True))
     async def request_task_confirmation(
         operation_id: Key, ctx: Context
     ) -> dict[str, object]:
         """仅经明确要求，为指定草稿显示本人决策表单。取消保留草稿，拒绝作废。仅 done 表示已执行。"""
         return output(await decide(ctx, operation_id))
 
-    @expose(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False))
+    @expose(annotations=ToolAnnotations(readOnlyHint=False, idempotentHint=False, destructiveHint=False))
     async def request_attachment_upload(ctx: Context) -> dict[str, object]:
         """请求本人在配对终端选择文件，再在可信表单核对文件摘要。无法指定路径。上传成功后另行预览和确认关联。"""
         return output(await decide(ctx, "upload"))
 
-    @expose(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True))
+    @expose(annotations=ToolAnnotations(readOnlyHint=False, idempotentHint=False, destructiveHint=True))
     async def request_attachment_cleanup(
         file_id: Key, ctx: Context
     ) -> dict[str, object]:
         """本人明确要求后核对并清理一份未关联附件，已绑定的文件不可删除。"""
         return output(await decide(ctx, "cleanup:" + file_id))
 
-    @expose(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False))
+    @expose(annotations=ToolAnnotations(readOnlyHint=False, idempotentHint=False, destructiveHint=False))
     async def request_henu_sync(ctx: Context) -> dict[str, object]:
         """本人明确要求后，在已配对终端提示教务登录，只创建整表草稿。禁止在聊天中收集凭据。"""
         return output(await decide(ctx, "sync"))
 
-    @expose(annotations=ToolAnnotations(readOnlyHint=True))
+    @expose(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True))
     async def wait_operation_result(
         operation_id: Key, seconds: Annotated[int, Field(ge=0, le=20)] = 10
     ) -> dict[str, object]:
@@ -423,6 +439,8 @@ def wait_result(call, key, seconds):
         if "error" in reply:
             raise ValueError(reply["error"])
         data = reply["data"]
-        if data["state"] != "pending" or time.monotonic() >= end:
+        if data["state"] != "pending":
             return data
+        if time.monotonic() >= end:
+            return {**data, "waitTimedOut": True, "notice": "⏳ 本次等待结束，草稿仍待确认。请查原回执，勿重复创建。"}
         time.sleep(min(1.5, max(0, end - time.monotonic())))

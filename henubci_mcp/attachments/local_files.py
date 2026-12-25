@@ -16,6 +16,12 @@ class Problem(Exception):
     pass
 
 
+class AccessProblem(Problem):
+    def __init__(self, state, message):
+        self.state = state
+        super().__init__(message)
+
+
 class LocalFiles:
     def __init__(self, root, origin, member):
         self.root = Path(root).absolute()
