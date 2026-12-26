@@ -14,10 +14,12 @@ from pathlib import Path
 from common import channels, NAME, URL, asset_url, demo_args, lobe_manifest, require, save_json, sha, stem, version
 
 TEMPLATES = Path(__file__).resolve().parents[2]
-BASE = set(("server.py control_center.py henubci.py service.py console.py connect.py "
-            "pyproject.toml uv.lock macos/vision.swift 控制中心.command 登录.command henubci.command").split())
-EXTRA = set(("README.md .gitignore desktop.py make_desktop.py Codex查询.command setup-ocr.command "
-             "图形控制中心.command 本人查询.command 离线图形演示.command 离线控制中心.command 离线演示.command").split())
+BASE = set(("server.py control_center.py henubci.py service.py tools/console.py connect.py "
+            "pyproject.toml uv.lock macos/vision.swift launchers/控制中心.command launchers/登录.command launchers/henubci.command").split())
+EXTRA = set(("README.md .gitignore tools/__init__.py tools/desktop.py tools/make_desktop.py "
+             "launchers/Codex查询.command launchers/setup-ocr.command "
+             "launchers/图形控制中心.command launchers/本人查询.command "
+             "launchers/demo/离线图形演示.command launchers/demo/离线控制中心.command launchers/demo/离线演示.command").split())
 
 
 def source_files(root):
@@ -28,7 +30,7 @@ def source_files(root):
         if key in BASE or re.fullmatch(
                 r"(?:henubci_mcp(?:/(?:attachments|runtime|schedule|tasks|ui))?|examples)/[a-zA-Z0-9_]+\.py", key):
             dest = app
-        elif key in EXTRA or re.fullmatch(r"tests/\w+\.py|docs/[\w-]+\.md", key):
+        elif key in EXTRA or re.fullmatch(r"tests/\w+\.py|docs/(?:[a-z0-9-]+/)?[\w-]+\.md", key):
             dest = extras
         else:
             require(not key.startswith(("henubci_mcp/", "examples/")), "Review new runtime file: " + key)
@@ -38,8 +40,9 @@ def source_files(root):
         dest[key] = path.read_bytes()
     require(BASE <= app.keys(), "Incomplete tag contents")
     # Older stable tags have no launcher, pairing shortcut or license files.
-    for name in ("版本管理.command", "安装.command", "对话配对.command", "versions.py",
-                 "desktop_wheel.py", "antigravity_acp.py", "inline_demo.py", "LICENSE", "NOTICE"):
+    for name in ("launchers/版本管理.command", "launchers/安装.command", "launchers/对话配对.command",
+                 "tools/versions.py", "tools/desktop_wheel.py",
+                 "examples/antigravity_acp.py", "examples/inline_demo.py", "LICENSE", "NOTICE"):
         if name not in paths:
             continue
         path = root / name

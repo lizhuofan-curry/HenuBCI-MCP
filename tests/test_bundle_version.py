@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import make_desktop
+from tools import make_desktop
 import service
 
 

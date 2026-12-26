@@ -31,7 +31,7 @@ class V03Tests(TestCase):
         self.assertFalse(self.q.diagnose_connection(len(TOOLS))["advice"])
         self.assertIn("重启",str(diagnostics(dict(version="0.2.0",connected=True))))
         self.assertNotIn("重启",str(diagnostics(dict(version=None,connected=False))))
-        from console import labels
+        from tools.console import labels
         self.assertEqual(labels.keys(),TOOLS.keys())
 
     def test_member_search(self):

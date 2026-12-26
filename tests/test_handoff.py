@@ -36,8 +36,8 @@ class HandoffTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(reply["reason"], reason)
         self.assertEqual(reply["operationId"], self.key)
         self.assertEqual(reply["terminal"], {
-            "review": "./henubci.command decide " + self.key,
-            "reject": "./henubci.command decline " + self.key,
+            "review": "./launchers/henubci.command decide " + self.key,
+            "reject": "./launchers/henubci.command decline " + self.key,
         })
         self.assertNotIn("receipt", reply)
         self.assertNotIn("state", reply)

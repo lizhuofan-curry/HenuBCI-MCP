@@ -54,7 +54,7 @@ def split_index():
             raise SystemExit("重复分发路径")
         target[path] = git("cat-file", "blob", blob)
     required = {"server.py", "connect.py", "uv.lock", "pyproject.toml", "service.py",
-                "henubci.py", "henubci.command", "安装.command"}
+                "henubci.py", "launchers/henubci.command", "launchers/安装.command"}
     if not required <= runtime.keys() or skill.keys() != skill_files or dsh.keys() != adapter_files:
         raise SystemExit("缺少客户端或 Skill 文件")
     for name in ("LICENSE", "NOTICE"):
