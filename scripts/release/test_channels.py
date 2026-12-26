@@ -31,10 +31,18 @@ class Channels(TestCase):
             publish.plan(None,False)
             self.assertEqual([x.args for x in emit.call_args_list],[("version","0.13.0"),("python","true"),("create","true")])
             emit.reset_mock()
-            for tag in ["v0.13.0.dev4","v0.13.0-rc.1","v0.10.0"]:
+            for tag in ["v0.13.0.dev4","v0.13.0-rc.1","v0.10.0","v0.14.0.dev1","v0.14.0.dev2","v0.14.0.dev3","v0.14.0-rc.1","v0.14.0rc1", "v0.14.0-rc.2", "v0.14.0rc2"]:
                 os.environ["GITHUB_REF_NAME"]=tag
                 publish.plan(None,False)
             emit.assert_not_called()
+
+    def test_development_versions_cannot_produce_stable_distributions(self):
+        for ver in ("0.14.0.dev1", "0.14.0.dev2", "0.14.0-dev.2", "0.14.0.dev3", "0.14.0-dev.3", "0.14.0-rc.1", "0.14.0rc1", "0.14.0-rc.2", "0.14.0rc2"):
+            with self.subTest(ver=ver):
+                with self.assertRaisesRegex(ValueError, "stable"):
+                    common.stable(dict(tag_name="v" + ver, draft=False, prerelease=False))
+                with self.assertRaisesRegex(ValueError, "stable"):
+                    channel.verify_files(Path("dist"), ver)
 
     def test_publish_retries(self):
         expected={"wheel":"a","sdist":"b"}

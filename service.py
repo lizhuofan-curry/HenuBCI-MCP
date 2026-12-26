@@ -36,10 +36,10 @@ from henubci_mcp.queries import (
 )
 from henubci_mcp.tasks.operations import TASK_TOOLS, dispatch_action
 
-VERSION = "0.13.0"
+VERSION = "0.14.0-rc.2"
 EXPECTED_MCP_CONTRACT_VERSION = "1.0"
 EXPECTED_MCP_CONTRACT_MAJOR = int(EXPECTED_MCP_CONTRACT_VERSION.split(".", 1)[0])
-_CONTRACT_VERSION_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$")
+_CONTRACT_VERSION_RE = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?", re.ASCII)
 
 
 def validate_contract_version(server_version) -> str | None:
@@ -60,8 +60,8 @@ def validate_contract_version(server_version) -> str | None:
             f"当前客户端期望主版本 v{EXPECTED_MCP_CONTRACT_MAJOR}.x（{EXPECTED_MCP_CONTRACT_VERSION}），"
             "请升级 HenuBCI-MCP 或核对站点版本。"
         )
-    major = int(match.group(1))
-    if major != EXPECTED_MCP_CONTRACT_MAJOR:
+    # A malformed server reply must not crash diagnostics at Python's int digit limit.
+    if match.group(1) != str(EXPECTED_MCP_CONTRACT_MAJOR):
         return (
             f"服务端 MCP 契约版本为 {cleaned}，与当前客户端期望主版本 "
             f"v{EXPECTED_MCP_CONTRACT_MAJOR}.x（{EXPECTED_MCP_CONTRACT_VERSION}）不兼容，"

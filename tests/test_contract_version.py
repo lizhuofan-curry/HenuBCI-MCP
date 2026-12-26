@@ -68,7 +68,7 @@ class ContractVersionTests(TestCase):
             self.assertIn(ver, info["advice"][0])
 
     def test_malformed_contract_version_gives_chinese_upgrade_advice(self):
-        for bad in ("", "   ", "abc", "v1.0", "1", "1.x", 123, ["1.0"]):
+        for bad in ("", "   ", "abc", "v1.0", "1", "1.x", "1.2３", 123, ["1.0"]):
             tip = validate_contract_version(bad)
             self.assertIsNotNone(tip, f"Expected warning for malformed version {bad!r}")
             self.assertIn("升级", tip)
@@ -78,6 +78,10 @@ class ContractVersionTests(TestCase):
             )
             self.assertEqual(len(info["advice"]), 1)
             self.assertIn("升级", info["advice"][0])
+
+    def test_long_major_warns_without_an_integer_conversion_error(self):
+        tip = validate_contract_version("9" * 5000 + ".0")
+        self.assertIn("不兼容", tip)
 
     def test_explicit_contract_version_parameter_overrides_status(self):
         status = {"version": VERSION, "connected": True, "mcpContractVersion": "1.0"}

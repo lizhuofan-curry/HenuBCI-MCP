@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>三端接入计时 · HenuBCI</title>
+<style nonce="TRIAL_NONCE">
+*{box-sizing:border-box}
+body{margin:0;background:#f7f5ee;color:#201f1c;font:16px/1.65 system-ui,"PingFang SC",sans-serif}
+header,footer,li,.controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header{padding:17px 5vw;border-bottom:1px solid #d3d0c7;justify-content:space-between;font-size:14px}
+strong{font-size:19px;letter-spacing:-.04em}
+strong:before{content:"";display:inline-block;width:9px;height:9px;background:#ffcc4a;border:2px solid;margin-right:8px}
+main{max-width:760px;margin:clamp(36px,8vh,96px) auto;padding:0 22px}
+h1{font-size:clamp(29px,6vw,46px);margin:0;letter-spacing:-.04em}
+small{color:#855a00;font-weight:650;letter-spacing:.04em}
+p,footer{color:#625e55}
+ol{list-style:none;margin:32px 0 16px;padding:0;counter-reset:index;border-top:1px solid #c9c5b9}
+li{border-bottom:1px solid #d5d1c7;padding:16px 0;counter-increment:index}
+li:before{content:"0" counter(index);font:14px monospace;color:#79643a}
+b{flex:1}button,a{font:inherit;cursor:pointer}
+button{background:#22211d;color:white;border:1px solid #22211d;border-radius:7px;padding:8px 22px}
+button:disabled{background:transparent;color:#6c685d;border-color:#d5d1c7;cursor:default}
+button:hover:enabled{background:#494535}a{color:#7c5200;text-underline-offset:4px}
+#watch{font:550 clamp(34px,8vw,50px)/1.4 ui-monospace,monospace;display:block}
+#finish{background:#ffdc75;color:#201f1c;border-color:#a78939}
+#message{font-weight:600;color:#634200;overflow-wrap:anywhere}
+#history summary{cursor:pointer;font-weight:600}
+#history p{font-size:14px;margin:.55em 0;padding-bottom:.55em;border-bottom:1px solid #d5d1c7}
+footer{font-size:14px;margin:30px 0}
+[hidden]{display:none!important}
+@media(max-width:520px){li span:not(:empty){order:1;width:100%;padding-left:28px}li{gap:8px}}
+</style>
+<header><strong>HenuBCI</strong><span>仅限本机 · 模拟数据</span></header>
+<main>
+<small>接入验证　/　目标 30 秒</small>
+<h1>三端接入计时</h1>
+<p>选一个客户端，点「开始」后独立完成接入，问「今天有哪些课？」。看到模拟课程后回到此页，点「已看到模拟课」。</p>
+<ol>
+<li><b>反重力</b><span></span><button disabled>开始</button></li>
+<li><b>Codex</b><span></span><button disabled>开始</button></li>
+<li><b>DSH</b><span></span><button disabled>开始</button></li>
+</ol>
+<section hidden>
+<output id="watch" aria-live="off"></output>
+<div class="controls"><button id="finish">已看到模拟课</button><button id="abort">中止</button>
+<a href="/ai-connect" target="_blank" rel="noopener">打开接入页 ↗</a></div>
+</section>
+<p role="status" id="message"></p>
+<details id="history" hidden><summary>本次登录的计时记录</summary><div></div></details>
+<footer>每轮计时上限为 15 分钟，请使用新授权。计时记录仅保留在本机，同一登录会话刷新可恢复。遇到证书警告请中止，勿输入真实账号或密码。</footer>
+</main>
+<script nonce="TRIAL_NONCE">
+const $ = s => document.querySelector(s);
+const rc2 = location.host === '127.0.0.1:36443';
+if (rc2) $('header span').textContent += ' · ' + location.host;
+const rows = [...document.querySelectorAll('li')];
+const note = $('#message');
+let active, startTime, interval, historyRows = [];
+const show = n => (n / 1000).toFixed(3) + ' 秒';
+const labels = {within_limit:'30 秒内完成',over_limit:'超过 30 秒',unverified:'未核实首查',aborted:'已中止',expired:'已过期'};
+const stamp = (offset = 0) => ({mono:performance.now()-offset,wall:Date.now()-offset});
+const elapsed = () => Math.max(performance.now()-startTime.mono,Date.now()-startTime.wall,0);
+function renderHistory(results) {
+  historyRows = results;
+  for (const row of rows) {
+    row.querySelector('span').textContent = '';
+    row.querySelector('button').textContent = '开始';
+  }
+  $('#history').hidden = !results.length;
+  const list = $('#history div');
+  list.replaceChildren();
+  for (const result of results) {
+    const row = rows.find(r => r.querySelector('b').textContent === result.client);
+    const summary = '第 ' + result.attempt + ' 次 · ' + labels[result.state] + ' · ' + show(result.elapsedMs) +
+      (result.receipt ? ' · 回执 ' + result.receipt : '');
+    row.querySelector('span').textContent = summary;
+    row.querySelector('button').textContent = '重测';
+    const entry = document.createElement('p');
+    entry.textContent = result.client + ' · ' + summary +
+      (result.queryMs === null ? '' : ' · 首查 ' + show(result.queryMs));
+    list.prepend(entry);
+  }
+}
+async function call(path, body) {
+  const res = await fetch('/__trial/'+path, body ? {method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {cache:'no-store'});
+  if(!res.ok) throw Error(String(res.status));
+  return res.json();
+}
+function toggle(locked) {
+  for (const row of rows) row.querySelector('button').disabled = locked;
+}
+function begin(run, time) {
+  if (rc2 && !/^[0-9a-f]{16}$/.test(run.receipt || '')) throw Error('receipt');
+  clearInterval(interval);
+  active = run;
+  $('section a').href = '/ai-connect?' + new URLSearchParams({client:run.client});
+  startTime = time;
+  toggle(true);
+  $('section').hidden = false;
+  const tick = () => {
+    const ms = elapsed();
+    $('#watch').textContent = show(ms);
+    if (ms > 900000 && !$('#finish').disabled) {
+      clearInterval(interval);
+      $('#finish').disabled = $('#abort').disabled = true;
+      restore();
+    }
+  };
+  note.textContent = run.client + ' 第 ' + run.attempt + ' 次计时中。' +
+    (run.receipt ? '开始回执 ' + run.receipt + '。' : '') + '未自动跳转时，请点「打开接入页」。';
+  interval = setInterval(tick,100);
+  tick();
+}
+function failed(error) {
+  note.textContent = error.message==='401' ? '模拟登录已失效，请刷新并重新登录。' : '本轮状态未核实，请刷新页面后再试。';
+}
+for (const row of rows) {
+  row.querySelector('button').onclick = async () => {
+    const start = stamp(), client = row.querySelector('b').textContent;
+    toggle(true);
+    try {
+      const run = await call('start',{client});
+      renderHistory(run.history || []);
+      begin(run,start);
+      window.open($('section a').href,'_blank','noopener');
+    } catch (err) { failed(err); if (rc2) await restore(); }
+  };
+}
+async function end(action) {
+  const browserMs = Math.ceil(elapsed());
+  $('#finish').disabled = $('#abort').disabled = true;
+  try {
+    let result;
+    try {
+      result = await call('end',{id:active.id,action,browserMs});
+    } catch (err) {
+      if (!rc2) throw err;
+      // The gateway may have committed the end even when its reply was lost.
+    }
+    if (rc2) {
+      const state = await call('state');
+      const saved = state.history?.find(r => r.receipt === active.receipt);
+      if (state.id || !saved || saved.client !== active.client || saved.attempt !== active.attempt ||
+          (result && (result.receipt !== saved.receipt || result.elapsedMs !== saved.elapsedMs ||
+                      result.state !== saved.state || result.queryMs !== saved.queryMs))) throw Error('receipt');
+      result = saved;
+      renderHistory(state.history);
+    } else {
+      renderHistory([...historyRows,result]);
+    }
+    clearInterval(interval);
+    $('section').hidden = true;
+    note.textContent = (result.receipt ? '结束回执 ' + result.receipt + '。' : '') +
+      (result.queryMs === null ? '没有匹配到本轮模拟课查询。' : '网关首次返回模拟课用时 ' + show(result.queryMs) + '。');
+    active = null;
+    toggle(false);
+    $('#finish').disabled = $('#abort').disabled = false;
+  } catch(err) { clearInterval(interval); $('section').hidden = true; failed(err); }
+}
+$('#finish').onclick = () => end('finish');
+$('#abort').onclick = () => end('abort');
+async function restore() {
+  try {
+    const run = await call('state');
+    renderHistory(run.history || []);
+    $('#finish').disabled = $('#abort').disabled = false;
+    if (run.id) return begin(run,stamp(run.elapsedMs));
+    $('section').hidden = true;
+    active = null;
+    if (historyRows.at(-1)?.state === 'expired') note.textContent = '上一轮计时已过期，可以重新开始。';
+    toggle(false);
+  } catch (err) { failed(err); }
+}
+restore();
+</script>
+</html>

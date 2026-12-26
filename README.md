@@ -1,8 +1,8 @@
 <div align="center">
 
-# HenuBCI MCP · v0.13.0
+# HenuBCI MCP · v0.14.0-rc.2
 
-**在 AI 客户端直接查今日课表、任务和共同空闲；支持远程免安装查询、本机完整任务流与手机端查看。**
+**在 AI 客户端查课表、跟进任务、找共同空闲。**
 
 [![Offline tests](https://github.com/lizhuofan-curry/HenuBCI-MCP/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lizhuofan-curry/HenuBCI-MCP/actions/workflows/tests.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/lizhuofan-curry/HenuBCI-MCP?label=Release&color=156f61)](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)
@@ -15,13 +15,15 @@
 
 </div>
 
-> **版本兼容**：`HenuBCI-MCP v0.13.0` ↔ [`lab-schedule` `main`](https://github.com/lizhuofan-curry/lab-schedule)（MCP Contract `v1.0`）
+> **版本兼容**　本候选版与稳定版 v0.13.0 均沿用 [lab-schedule](https://github.com/lizhuofan-curry/lab-schedule) 的 MCP Contract v1.0。新版连接诊断兼容未声明契约的旧站点，遇到其他主版本时提示核对并升级。该检查在 v0.13.0 标签发布后通过 [#31](https://github.com/lizhuofan-curry/HenuBCI-MCP/pull/31) 合入。
+>
+> **只读灰度**　新版远程查询仅向指定测试网络开放，首次连接需本人授权。远程任务写入和公开插件索引尚未开放。稳定版仍为 v0.13.0。请按[隔离接入检查表](docs/maintainers/DEV3-TRUSTED-STAGING.md)核对测试环境。
 
 ## 🧭 选择适合你的使用方式
 
 | 使用方式 | 适用场景 | 是否需要本机安装 | 入口文档 |
 | --- | --- | --- | --- |
-| **远程免安装查询（dev6）** | 隔离环境验证中，成员在 AI 客户端只读查课表、任务与共同空闲 | 否 | [AI 接入中心](docs/clients/CONNECT.md) · [部署检查表](docs/maintainers/REMOTE-DEPLOY.md) |
+| **远程免安装** | 站点已启用网关，可在 AI 客户端查课表、任务和共同空闲 | 无需本机 MCP 服务 | [AI 接入中心](docs/clients/CONNECT.md) · [部署检查表](docs/maintainers/REMOTE-DEPLOY.md) |
 | **本机完整版（stdio）** | 日常本人查询、任务草稿预览、回执追踪、附件检索与对话核对 | 是（macOS / Linux，Python 3.11+） | [安装与排障](docs/getting-started/USAGE.md) · [多客户端接入](docs/clients/CLIENTS.md) |
 | **离线模拟体验** | 无需账号，快速体验工具调用与提示模板 | 仅需 `uv` 或源码目录 | [一键体验与模板](docs/getting-started/GUIDES.md) · [LobeHub](https://lobehub.com/mcp/lizhuofan-curry-henubci-mcp) |
 | **手机端 / Claude 手机端** | 浏览器直达 `/my-tasks` 或 Claude 手机端接入 `/ai/mcp` | 否（电脑可关机） | [手机浏览器](mobile/README.md) · [Claude 手机端](mobile/CLAUDE.md) |
@@ -32,7 +34,7 @@
 flowchart LR
     AI["AI 客户端<br/>(Codex / Claude / Cursor / DSH / Antigravity)"]
 
-    subgraph Remote["远程只读模式 (dev6)"]
+    subgraph Remote["远程模式（默认只读）"]
         GW["站点远程 MCP 网关<br/>(/connect/mcp)"]
     end
 
@@ -44,41 +46,39 @@ flowchart LR
     WEB["HenuBCI 网站<br/>(课表 / 任务 / 附件)"]
     USER["本人确认<br/>(网站 / 终端 / 对话授权)"]
 
-    AI -- "HTTPS + OAuth / 令牌 (只读)" --> GW --> WEB
+    AI -- "HTTPS + OAuth / 令牌" --> GW --> WEB
+    USER -. "单独授权后，在对话中确认新任务或公告" .-> AI
     AI -- "本机 stdio" --> SRV --> CC --> WEB
     SRV -. "1. 提交草稿预览 (10 分钟有效)" .-> WEB
     USER -- "2. 核对名单与正文后确认" --> WEB
     WEB -. "3. 返回 done 回执" .-> SRV
 ```
 
-> **安全边界**：密码与 Cookie 仅由本机控制中心或网站浏览器处理，绝不写入 AI 客户端配置；所有真实任务写入均须本人确认，以回执 `done` 为准。
+> **安全边界**：密码与 Cookie 仅由本机控制中心或网站浏览器处理，请勿贴到聊天或写进客户端配置。发布任务前须本人确认，结果以原操作回执 `done` 为准。
 
 ---
 
-## 🌐 远程查询（dev6）
+## 🌐 远程接入
 
-> 当前仅在隔离环境验证，正式站尚未开放。管理员请先核对 [远程部署检查表](docs/maintainers/REMOTE-DEPLOY.md)。
+先看网站的「AI 接入中心」。若显示暂未开放，请联系管理员核对[网关部署](docs/maintainers/REMOTE-DEPLOY.md)。
 
-成员在已启用的站点完成三步即可查询，无需启动本机控制中心：
+1. **选择客户端。** Codex 可在终端运行接入页的「复制命令」。已有同名连接请先核对地址，同址复用，异址停止。也可以展开对话方式，和反重力一样将接入指令发到有设置权限的新对话。若只复制了地址，请粘到客户端 MCP 设置的 URL 栏。详见[复制后粘到哪里](docs/clients/CONNECT.md#paste)。
+2. **本人授权。** 在浏览器核对站点和账号，首次建议选「仅允许查询」。使用 DSH 插件时，按[凭据设置](docs/clients/CONNECT.md#dsh-凭据设置)保存个人访问令牌。
+3. **问一句「今天有哪些课？」** 核对课程与教室。隔离测试站应返回模拟课表。还可试试[查临期任务和共同空闲](docs/clients/CONNECT.md#examples)。
 
-1. 登录网站并打开「AI 接入中心」，选择所用客户端，将地址或配置加入 MCP 设置。
-2. 在浏览器核对本人账号，授权「仅允许查询」或「业务查询」（使用固定请求头的 DSH 版本按 [客户端接入说明](docs/clients/CONNECT.md#clients) 保存个人令牌）。
-3. 回到对话直接提问，确认回答来自本人账号；若出现「模拟数据」，请切换到本人授权连接。
+**分享给成员**　实验室服务器启用[远程网关](docs/maintainers/REMOTE-DEPLOY.md)后，分享该站的 `/ai-connect` 页面。客户端用同一域名的 `/connect/mcp`。请勿转发本机测试地址或浏览器的授权回调链接。
 
-**开箱即用的提问示例：**
+**DSH 仅查询插件**支持从实验室 HTTPS 索引安装和切换固定提交。没有索引时可下载接入中心生成的本站 ZIP。两种方式只启用一种。[安装与重连](docs/clients/CONNECT.md#dsh-凭据设置) · [版本、索引与回退](docs/maintainers/DSH-MARKET.md)
 
-- 今天有哪些课？按时间列出课程和教室。
-- 未来 24 小时有哪些任务要交？按截止时间排序。
-- 哪些成果在等我验收？请列出任务名称。
+### 💬 在对话中布置任务
 
-授权「业务查询」后还可询问“我和小林下周哪天能空出一小时？”（遇到重名会列出可见小组供核对；共同无课仅表示课表无冲突，不会发送邀请）。远程 dev6 为只读模式，不直接向网站发布任务。
+远程连接默认只读。需要发布时，单独授权「对话布置」，有效期最长 15 分钟。仅支持新任务和可领取的公告。
 
-<details>
-<summary>开发者选项 · 在本机试用已预发布的 dev4</summary>
+1. 说出要求，例如「拟一条周五下午 5 点前整理会议记录的公告，限 2 人领取」。
+2. 核对标题、内容、指定成员、限额、截止时间和通知人数。对当前摘要单独回复「确认」立即发布、「拒绝」作废或「暂缓」保留草稿。
+3. 看到成功回执后再通知成员。若断线，请说「查刚才那笔操作的结果」，不要再次确认。暂缓或等待超时后，要先重新查看原草稿。
 
-在 [预发布页](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.13.0.dev4) 下载源码，解压后运行 `uv run --locked python tools/console.py --demo`（v0.13 之前版本为 `console.py`）。可先查看 `henubci://guide/start-here` 中的提问示例和确认规则。自托管测试请配套使用 [网站预览版](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/mcp-preview-v0.13.0.dev4) 并阅读 [部署检查表](docs/maintainers/REMOTE-DEPLOY.md)。
-
-</details>
+网站无法核验聊天原文，请只给可信客户端开放此权限。[权限范围与撤销方式](docs/clients/CONNECT.md#可用权限)
 
 ---
 
@@ -126,7 +126,7 @@ uv sync --locked --python 3.12
 
 ## 📦 离线模拟体验与 MCP 市场安装
 
-安装 `uv` 后，无需账号即可用以下命令启动固定稳定版的模拟 stdio 服务：
+安装 `uv` 后，无需账号即可用以下命令启动固定为 v0.11.0 的旧版模拟 stdio 服务。
 
 ```sh
 uvx --isolated --python 3.12 --from henubci-mcp@https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v0.11.0/HenuBCI-MCP-v0.11.0.zip henubci-mcp --demo
@@ -151,6 +151,8 @@ uvx --isolated --python 3.12 --from henubci-mcp@https://github.com/lizhuofan-cur
 
 ## 🤖 在 AI 客户端里可以这样问
 
+以下示例面向本机完整版。远程接入请按[当前授权范围](docs/clients/CONNECT.md#可用权限)选择问题。
+
 | 场景 | 示例提问 |
 | --- | --- |
 | **安排工作** | 查本周课表和待交任务，找两个连续 60 分钟的空档。 |
@@ -169,12 +171,12 @@ uvx --isolated --python 3.12 --from henubci-mcp@https://github.com/lizhuofan-cur
 | 目录 / 文件 | 说明 |
 | --- | --- |
 | `server.py` · `service.py` · `connect.py` · `control_center.py` · `henubci.py` | 根目录核心入口：MCP 服务、业务查询核心、本机登录桥接、终端控制中心与 CLI |
-| [henubci_mcp/](henubci_mcp/) | 核心 Python 包：`tasks/`（任务流）、`schedule/`（课表排期）、`attachments/`（附件与 OCR）、`runtime/`（分组/统计/更新）、`ui/`（桌面端） |
+| [henubci_mcp/](henubci_mcp/) | 核心 Python 包含 `queries/`（查询）、`tasks/`（任务流）、`schedule/`（课表排期）、`attachments/`（附件与 OCR）、`runtime/`（分组/统计/更新）、`ui/`（桌面端） |
 | [launchers/](launchers/README.md) | macOS / Linux 双击启动脚本（`安装`、`控制中心`、`登录`、`henubci`、`图形控制中心` 等），离线演示脚本归入 [launchers/demo/](launchers/demo/) |
 | [tools/](tools/) | 本地辅助工具：`console.py`（终端调试）、`versions.py`（多版本切换）、`desktop.py` / `desktop_wheel.py` / `make_desktop.py`（桌面端辅助） |
 | [examples/](examples/) | 离线模拟数据与实验原型：`demo.py`、`cases.py`、`task_demo.py`、`remote_lab.py`、`inline_demo.py`、`app_demo.py`、`antigravity_acp.py` |
 | [docs/](docs/README.md) | 分类文档库：`getting-started/`、`clients/`、`workflows/`、`architecture/`、`maintainers/` |
-| [mobile/](mobile/) | 手机浏览器只读服务（`/my-tasks`）与 Claude 手机端 OAuth 网关（`/ai/mcp`） |
+| [mobile/](mobile/) | 手机网页（`/my-tasks`）、Claude 手机端（`/ai/mcp`）和通用 MCP 网关（`/connect/mcp`） |
 | [adapters/dsh/](adapters/dsh/) · [skills/henubci/](skills/henubci/) | DSH 客户端适配器与源码内 Agent Skill |
 | [macos/](macos/) · [packaging/mcpb/](packaging/mcpb/) · [scripts/release/](scripts/release/) | Apple Vision OCR 源码、MCPB 清单、发版与市场同步脚本 |
 | [tests/](tests/) | 离线回归测试套件（全部使用模拟数据，不操作正式任务） |

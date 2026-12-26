@@ -3,8 +3,6 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timedelta, timezone
-from html import escape
 from urllib.parse import quote, urlencode, urlsplit
 
 from mcp.server.auth.provider import AuthorizationCode
@@ -12,9 +10,12 @@ from mcp.shared.auth import OAuthClientInformationFull
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from .app import HEADERS
+from .oauth_views import Device, consent, manage as management_page, view
 from .claude import create
+from .upstream import courses as courses  # compatible import for earlier integration clients
+from .grant_store import GrantStore, REMEMBER_TTL
 from .claude_auth import (
-    AS, PRM, TTL, Grant, Provider, digest, error, page, random_key, session,
+    AS, PRM, TTL, Grant, Provider, digest, error, random_key, session,
 )
 
 AUTH = "/connect/oauth"
@@ -25,32 +26,14 @@ READ = "personal:read"
 BOTH = READ + " tasks:prepare"
 WORKSPACE = READ + " workspace:read"
 ALL = BOTH + " workspace:read workspace:prepare"
-CHOICES = {"read": READ, "draft": BOTH, "workspace": WORKSPACE, "full": ALL}
-LABELS = {READ: "仅查询", BOTH: "查询和生成草稿", WORKSPACE: "业务查询", ALL: "业务查询和草稿"}
+CHAT = WORKSPACE + " tasks:chat"
+CHOICES = {"read": READ, "draft": BOTH, "workspace": WORKSPACE, "full": ALL, "chat": CHAT}
+LABELS = {READ: "仅查询", BOTH: "查询和生成草稿", WORKSPACE: "业务查询", ALL: "业务查询和草稿", CHAT: "业务查询和对话布置 · 最长 15 分钟"}
 
 
-async def courses(site, cookie, offset):
-    data = (await site.request(cookie, "/api/my/workbench",
-                               params={"section": "courses", "offset": offset}))["data"]
-    total, rows = data["courses"], data["rows"]
-    if (type(total) is not int or total < 0 or not isinstance(rows, list)
-            or len(rows) != min(20, max(0, total - offset))):
-        raise ValueError()
-    items = [{k: r[k] for k in ("title", "location", "start", "finish")} for r in rows]
-    end = offset + len(items)
-    return {"day": data["day"], "timezone": "Asia/Shanghai", "courses": items,
-            "nextOffset": end if end < total else None}
-
-
-def view(title, body, *, target="", status=200):
-    # same-origin preserves Origin on browser form POST without sending a
-    # referrer to the external callback. Never accept Origin: null.
-    return page(title, body, status, brand="AI 接入", destination=target)
-
-
-# Shared upper bound with browser sessions. Never put credentials in client links.
-DURATION = ('<label>有效分钟数（15–480）<input type="number" name="minutes" '
-            'min="15" max="480" value="60" required></label>')
+def device_name(form):
+    device = form.get("device", "").strip()
+    return device if len(device) <= 36 and (not device or device.isprintable()) else None
 
 
 def duration(form, default="480"):
@@ -73,13 +56,32 @@ class MultiProvider(Provider):
                         if set(v.split()) <= set(self.scopes.split())}
         self.registrations = []
         # HTTPS redirects must be configured by the operator, never downloaded.
-        for key, value in json.loads(os.getenv("HENUBCI_PUBLIC_CLIENTS", "{}")).items():
-            if (not re.fullmatch(r"[a-zA-Z0-9_-]{2,64}", key)
+        for key, value in json.loads(os.getenv("HENUBCI_PUBLIC_CLIENTS") or "{}").items():
+            if (not (re.fullmatch(r"[a-zA-Z0-9_-]{2,64}", key)
+                     or re.fullmatch(r"https://[a-z0-9][a-z0-9.-]*/[a-zA-Z0-9_./~-]{1,200}", key))
                     or not isinstance(value, str)
                     or not re.fullmatch(r"https://[a-z0-9][a-z0-9.-]*(?::[1-9][0-9]{0,4})?/[a-zA-Z0-9_./~-]*", value)
                     or urlsplit(value).port == 0 or ".." in value.split("/")):
                 raise ValueError("客户端标识或回调不符合要求")
             self.clients[key] = value
+        self.public_redirects = frozenset(self.clients.values())
+        self.redirect_origins = sorted({"https://" + urlsplit(url).netloc for url in self.public_redirects
+            if url in ("https://claude.ai/api/mcp/auth_callback", "https://chatgpt.com/connector_platform_oauth_redirect")
+            or re.fullmatch(r"https://chatgpt\.com/connector/oauth/[a-zA-Z0-9_-]+", url)})
+        self.document_ids = any(k.startswith("https://") for k in self.clients)
+        self.store = GrantStore.open(self)
+
+    def valid_redirect(self, url):
+        if not isinstance(url, str):
+            return False
+        if url in self.public_redirects:
+            return True
+        if not re.fullmatch(r"http://(?:127\.0\.0\.1|localhost|\[::1\]):[1-9][0-9]{3,4}/[a-zA-Z0-9_./~-]{0,120}", url):
+            return False
+        try:
+            return urlsplit(url).port >= 1024 and ".." not in url.split("/")
+        except ValueError:
+            return False
 
     def grant_key(self, member, client):
         return member, client
@@ -100,6 +102,10 @@ class MultiProvider(Provider):
             return dict(issuer=issuer, authorization_endpoint=issuer + "/authorize",
                         token_endpoint=issuer + "/token", revocation_endpoint=issuer + "/revoke",
                         registration_endpoint=issuer + "/register",
+                        authorization_response_iss_parameter_supported=True,
+                        client_id_metadata_document_supported=self.document_ids,
+                        henubci_redirect_origins=self.redirect_origins,
+                        **({"henubci_remember_days": 30} if self.store else {}),
                         response_types_supported=["code"], code_challenge_methods_supported=["S256"],
                         grant_types_supported=["authorization_code", "refresh_token"],
                         token_endpoint_auth_methods_supported=["none"],
@@ -122,13 +128,7 @@ class MultiProvider(Provider):
         if not isinstance(obj, dict) or obj.get("token_endpoint_auth_method", "none") != "none":
             return error("invalid_client_metadata")
         urls = obj.get("redirect_uris")
-        if (not isinstance(urls, list) or len(urls) != 1 or not isinstance(urls[0], str)
-                or not re.fullmatch(r"http://(?:127\.0\.0\.1|localhost|\[::1\]):[1-9]\d{3,4}/[a-zA-Z0-9_./~-]{0,120}", urls[0])):
-            return error("invalid_redirect_uri")
-        try:
-            if urlsplit(urls[0]).port < 1024:
-                return error("invalid_redirect_uri")
-        except ValueError:
+        if not isinstance(urls, list) or len(urls) != 1 or not self.valid_redirect(urls[0]):
             return error("invalid_redirect_uri")
         now = time.monotonic()
         self.registrations = [t for t in self.registrations if now - t < 60]
@@ -195,7 +195,9 @@ class MultiProvider(Provider):
     def new_pat(self, form, member, cookie):
         lifetime = duration(form, "")
         level = form.get("level")
-        if (level not in self.choices or not lifetime or set(form) != {"csrf", "level", "minutes", "create_pat"}
+        device = device_name(form)
+        if (level not in self.choices or not lifetime or device is None
+                or set(form) - {"device"} != {"csrf", "level", "minutes", "create_pat"}
                 or form["create_pat"] != "yes"):
             return error()
         if (len(self.grants) + len(self.codes) >= 256
@@ -204,9 +206,11 @@ class MultiProvider(Provider):
         # ':' cannot occur in registered client IDs. No OAuth client or refresh token.
         cid = "pat:" + random_key()[:12]
         value = random_key()
+        if level == "chat":
+            lifetime = 900
         until = int(time.time()) + lifetime
         self.grants[member, cid] = Grant(member, cookie, cid, until, scope=CHOICES[level],
-                                         access=digest(value), expires=until)
+                                         access=digest(value), expires=until, device=device)
         return view("个人访问令牌 · 仅显示一次",
                     f"<p>{cid} · {LABELS[CHOICES[level]]} · {lifetime // 60} 分钟</p>"
                     "<p>只在可信客户端的密钥管理器中保存。勿粘贴到聊天、链接或共享配置。</p>"
@@ -230,46 +234,28 @@ class MultiProvider(Provider):
                 return error("temporarily_unavailable", 429)
             csrf = random_key()
             self.forms[key] = (time.time() + 600, csrf)
-            intro = f"<p>当前成员　<strong>{escape(name)}</strong></p>"
-            hidden = f'<form method="post"><input type="hidden" name="csrf" value="{csrf}">'
             if manage:
-                rows = []
+                devices = []
                 for (owner, cid), grant in self.grants.items():
-                    if owner != member:
+                    if owner != member or grant.until <= time.time():
                         continue
-                    label = "本机应用" if cid in self.temporary else escape(cid)
-                    permission = LABELS[grant.scope]
-                    until = datetime.fromtimestamp(grant.until, timezone(timedelta(hours=8)))
-                    rows.append(f"<p>{label} · {permission}<br>{escape(self.clients.get(cid, '个人访问令牌'))}</p>"
-                                f"<small>授权最晚至 {until:%m-%d %H:%M} 北京时间</small>" + hidden +
-                                f'<button name="revoke" value="{escape(cid)}">撤销这个连接</button></form>')
-                options = "".join(f'<option value="{k}">{LABELS[v]}</option>' for k, v in self.choices.items())
-                personal = ("<h2>兼容不支持 OAuth 的客户端</h2><p>每人最多 5 个令牌。退出网站或服务重启即失效。"
-                            "基础查询包含今日课程与任务摘要。业务查询还包含成员、小组、课表、成果、附件清单、个人记录和消息。"
-                            "令牌没有执行权限。</p>" + hidden +
-                            f'<label>权限<select name="level">{options}</select></label><br>' + DURATION +
-                            '<button name="create_pat" value="yes">创建个人访问令牌</button></form>')
-                return view("我的 AI 授权", intro + ("".join(rows) or "暂无有效连接") +
-                            hidden + '<button name="revoke_all" value="yes">撤销全部连接和待兑换授权</button></form>' + personal)
+                    label = cid
+                    if cid in self.temporary:
+                        label = "云端应用" if self.clients[cid].startswith("https://") else "本机应用"
+                    permission = LABELS[grant.scope] + (" · 记住此设备" if grant.remember else "")
+                    devices.append(Device(
+                        cid=cid, label=label, device=grant.device,
+                        target=self.clients.get(cid, "个人访问令牌"),
+                        permission=permission, expiry=grant.until, recent=grant.recent,
+                    ))
+                return management_page(name, csrf, devices, {k: LABELS[v] for k, v in self.choices.items()})
             _, client, _, _, scopes = flow
             target = self.clients[client]
-            label = "本机应用，身份未经验证" if client in self.temporary else client
-            draft = ('<button name="choice" value="draft">允许查询和生成草稿 · 5 项</button>'
-                     if "tasks:prepare" in scopes else "")
-            extra = ""
-            if "workspace:read" in scopes:
-                extra = ("<p>业务查询还共享可见任务正文、成果、附件清单、成员与小组、课表与空闲、个人工作记录和消息。</p>"
-                         '<button name="choice" value="workspace">允许业务查询 · 32 项</button>')
-                if set(ALL.split()) <= set(scopes):
-                    extra += ("<p>业务草稿包括任务分工、提交、验收、重开、工作、课表覆盖、小组和消息变更。"
-                              "每份或整组草稿都需本人独立确认，客户端没有执行权限。</p>"
-                              '<button name="choice" value="full">允许业务查询和草稿 · 63 项</button>')
-            return view("允许客户端访问？", intro + f"<p>{escape(label)}<br>{escape(target)}</p>"
-                        "<p>仅在你刚刚发起连接且信任此客户端时继续。只读会共享本人的今日课程、地点和任务摘要。</p>"
-                        + ("<p>草稿权限还可按姓名查询成员编号，生成任务预览并查询回执。发布须本人在另一会话独立登录确认。</p>" if draft else "")
-                        + "<small>最长 8 小时，退出网站后失效。可在 AI 接入中心撤销。</small>"
-                        + hidden + DURATION + '<button name="choice" value="read">仅允许查询 · 2 项</button>'
-                        + draft + extra + '<button name="choice" value="deny" formnovalidate>拒绝</button></form>', target=target)
+            label = client
+            if client in self.temporary:
+                label = "云端应用，请仔细核对回调地址" if target.startswith("https://") else "本机应用，身份未经验证"
+            allowed = {k for k, v in self.choices.items() if set(v.split()) <= scopes}
+            return consent(name, csrf, label, target, allowed, bool(self.store))
         expected = self.forms.pop(key, None)
         if not expected or expected[0] <= time.time() or expected[1] != form.get("csrf"):
             return error("access_denied", 403)
@@ -286,7 +272,8 @@ class MultiProvider(Provider):
             for code, (_, _, g) in list(self.codes.items()):
                 if g.member == member and (all_clients or g.client == cid):
                     del self.codes[code]
-            return view("已撤销", "未发布的草稿仍须本人核对，未确认会自动过期。")
+            return view("已撤销", '<p>后续调用已阻止。已发布的任务不会撤回，已发出的确认仍可能完成，请到任务列表核实。未确认的草稿会自动过期。</p>'
+                        f'<a href="{AUTH}/manage">返回管理</a>')
         expires, client, state, challenge, scopes = flow
         choice = form.get("choice")
         if (self.flows.pop(nonce, None) != flow or expires <= time.time()
@@ -294,7 +281,7 @@ class MultiProvider(Provider):
                 or (choice != "deny" and (choice not in self.choices or not set(CHOICES[choice].split()) <= set(scopes)))):
             return error()
         target = self.clients[client]
-        result = {"state": state}
+        result = {"state": state, "iss": self.origin + AUTH}
         if choice == "deny":
             result["error"] = "access_denied"
         else:
@@ -307,7 +294,16 @@ class MultiProvider(Provider):
                 if (g.member, g.client) == (member, client):
                     del self.codes[old]
             scope = CHOICES[choice]
-            grant = Grant(member, cookie, client, int(time.time()) + lifetime, scope=scope)
+            device = device_name(form)
+            if device is None:
+                return error()
+            remember = bool(self.store and form.get("remember") == "yes" and choice in ("read", "workspace"))
+            if remember:
+                lifetime = REMEMBER_TTL
+            elif scope == CHAT:
+                lifetime = 900
+            grant = Grant(member, cookie, client, int(time.time()) + lifetime, scope=scope,
+                          remember=remember, device=device)
             if client in self.temporary:
                 self.temporary[client] = max(self.temporary[client], grant.until + 120)
             code = random_key()
@@ -326,23 +322,36 @@ class DraftProvider(MultiProvider):
     scopes = ALL
 
 
-def health_payload(*, drafts: bool = False):
+class ChatProvider(MultiProvider):
+    """Explicit 15-minute delegation. No legacy draft or general mutation tools."""
+    scopes = CHAT
+
+    def __init__(self, origin):
+        key = os.getenv("MCP_REMOTE_CHAT_SECRET", "")
+        if not re.fullmatch("[a-f0-9]{64}", key) or key in (
+            os.getenv("MCP_OAUTH_STORE_KEY", "").lower(), os.getenv("BETTER_AUTH_SECRET", "").lower()
+        ):
+            raise ValueError("请配置独立的网关密钥")
+        super().__init__(origin)
+
+
+def health_payload(*, drafts: bool = False, chat: bool = False):
     """Minimal readiness payload for local/container probes (no secrets or user data)."""
     return {
         "status": "ok",
         "service": "henubci-mcp-gateway",
-        "mode": "drafts" if drafts else "read_only",
+        "mode": "chat" if chat else "drafts" if drafts else "read_only",
         "resource": RESOURCE,
     }
 
 
-def with_healthz(app, *, drafts: bool = False):
+def with_healthz(app, *, drafts: bool = False, chat: bool = False):
     """Wrap the gateway ASGI app to serve GET/HEAD /healthz without altering other routes."""
     async def wrapped(scope, receive, send):
         if scope["type"] == "http" and scope.get("path") == HEALTHZ:
             method = scope.get("method", "GET")
             if method == "GET":
-                response = JSONResponse(health_payload(drafts=drafts), status_code=200, headers=HEADERS)
+                response = JSONResponse(health_payload(drafts=drafts, chat=chat), status_code=200, headers=HEADERS)
                 return await response(scope, receive, send)
             if method == "HEAD":
                 response = Response(status_code=200, headers=HEADERS, media_type="application/json")
@@ -355,6 +364,9 @@ def with_healthz(app, *, drafts: bool = False):
 
 
 def factory():
+    if os.getenv("MCP_GATEWAY_CHAT") == "1":
+        if os.getenv("MCP_GATEWAY_DRAFTS") == "1":
+            raise ValueError("对话布置与旧版草稿模式不能同时开启")
+        return with_healthz(create(os.environ["PUBLIC_HOST"], provider=ChatProvider), chat=True)
     provider = DraftProvider if os.getenv("MCP_GATEWAY_DRAFTS") == "1" else MultiProvider
-    app = create(os.environ["PUBLIC_HOST"], provider=provider)
-    return with_healthz(app, drafts=provider is DraftProvider)
+    return with_healthz(create(os.environ["PUBLIC_HOST"], provider=provider), drafts=provider is DraftProvider)

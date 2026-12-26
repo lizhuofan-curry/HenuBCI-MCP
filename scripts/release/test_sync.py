@@ -6,7 +6,7 @@ from unittest import TestCase, mock
 import zipfile
 
 import build
-from common import GUIDES, PROMPT_ARGS, NAME, PLUGIN, URL, asset_url, lobe_manifest, match_record, sha, stable, stem, version
+from common import client_document, GUIDES, PROMPT_ARGS, NAME, PLUGIN, URL, asset_url, lobe_manifest, match_record, sha, stable, stem, version
 import lobe_sync
 import publish
 
@@ -33,6 +33,19 @@ def fixture():
 
 
 class Rules(TestCase):
+    def test_client_archive_source_only_links(self):
+        for filename in ("README.md", "docs/README.md", "docs/architecture/REMOTE-AUTH.md"):
+            prefix = "../" * filename.count("/")
+            for resource in ("mobile/README.md", "mobile/CLAUDE.md", "adapters/dsh/", "skills/henubci/"):
+                src = f"[link]({prefix}{resource})".encode()
+                view = "tree" if resource.endswith("/") else "blob"
+                expected = f"[link]({URL}/{view}/main/{resource})".encode()
+                self.assertEqual(client_document(filename, src), expected)
+                self.assertEqual(client_document(filename, expected), expected)
+        unchanged = b"[docs](docs/README.md) [other](https://example.org/mobile/) (mobile/)"
+        self.assertEqual(client_document("README.md", unchanged), unchanged)
+        self.assertEqual(client_document("server.py", b"[x](mobile/)"), b"[x](mobile/)")
+
     def test_refuse_non_stable(self):
         for item in [release(draft=True), release(prerelease=True), release("0.9.0-rc.1"),
                      release("1.0.1\n"), release(tag_name="main"), release("1.03.0")]:

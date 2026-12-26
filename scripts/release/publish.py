@@ -3,11 +3,12 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import time
 import zipfile
 
-from common import (channels, NAME, REPO, URL, asset_url, lobe_manifest, match_record, registry,
+from common import (channels, NAME, REPO, SEMVER, URL, asset_url, lobe_manifest, match_record, registry,
                     require, sha, stable, stem, version)
 
 
@@ -39,12 +40,15 @@ def output(key, value):
 
 
 def plan(event_tag, dry):
+    push = not event_tag and os.getenv("GITHUB_EVENT_NAME") == "push"
+    if push:
+        tag = os.environ["GITHUB_REF_NAME"]
+        # Ignore all non-stable spellings, including Python's normalized rc1.
+        if not re.fullmatch("v" + SEMVER, tag, re.ASCII):
+            return
     release = latest()
     ver = stable(release)
-    if not event_tag and os.getenv("GITHUB_EVENT_NAME") == "push":
-        tag = os.environ["GITHUB_REF_NAME"]
-        if not tag.startswith("v") or "-" in tag or ".dev" in tag:
-            return
+    if push:
         if version(tag[1:]) > version(ver) and version(tag[1:]) >= (0, 13, 0):
             check_tag(tag)
             require(not registry(tag[1:]), "Registry version already exists")

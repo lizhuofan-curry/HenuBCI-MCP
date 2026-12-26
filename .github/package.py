@@ -11,6 +11,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from henubci_mcp.runtime.updates import allowed, version, verify_sources
+from scripts.release.common import client_document
 
 
 def git(*args):
@@ -20,7 +21,14 @@ def git(*args):
 def split_index():
     runtime, skill, dsh = {}, {}, {}
     skill_files = {"SKILL.md", "agents/openai.yaml", "references/evidence.md", "references/delivery.md"}
-    adapter_files = {"index.mjs", "package.json", "package-lock.json", "test.mjs"}
+    # Explicit sources only. Generated, site-specific plugin ZIPs stay outside
+    # the release bundle and the legacy client updater.
+    adapter_files = {
+        "index.mjs", "package.json", "package-lock.json", "test.mjs",
+        "export-remote.mjs", "sync-remote.mjs", "test-remote.mjs",
+        "market.mjs", "test-market.mjs",
+        "remote/skill.mjs", "remote/henubci-remote/SKILL.md",
+    }
     if git("diff", "--name-only"):
         raise SystemExit("有未暂存修改，请先核对暂存区。")
     for record in git("ls-files", "--stage", "-z").split(b"\0"):
@@ -62,10 +70,8 @@ def split_index():
         skill[name] = dsh[name] = data
         runtime["README.md"] = runtime["README.md"].replace(
             ("(" + name + ")").encode(), ("(docs/" + name + ".md)").encode())
-    for doc in ("README.md", "CLAUDE.md"):
-        runtime["README.md"] = runtime["README.md"].replace(
-            f"(mobile/{doc})".encode(),
-            f"(https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/mobile/{doc})".encode())
+    for path, data in runtime.items():
+        runtime[path] = client_document(path, data)
     return runtime, skill, dsh
 
 

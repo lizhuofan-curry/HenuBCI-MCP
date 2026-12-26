@@ -2,9 +2,11 @@
 
 > [首页](../../README.md) / [文档总索引](../README.md)
 
-## 推荐方式：直接连接远程服务
+## 直接连接远程服务
 
-正式服务部署后，用户不需要安装本地 MCP。登录网站的「AI 接入中心」，选择客户端并复制远程配置。客户端通过 Streamable HTTP 连接，支持 OAuth 时在浏览器授权。仅支持固定请求头的 DSH 版本见[凭据设置](CONNECT.md#dsh-凭据设置)。
+> **本地实验，尚未上线。** 本页描述 v0.13.0 发布后在隔离环境开发的功能。正式版用户请以所连网站实际开放的入口和权限为准。
+
+登录网站的「AI 接入中心」，选择客户端。Codex、反重力可[复制接入指令](CONNECT.md#paste)给有本机配置权限的助手，也可按下表手动设置。客户端通过 Streamable HTTP 连接，支持 OAuth 时在浏览器授权。仅支持固定请求头的 DSH 版本见[凭据设置](CONNECT.md#dsh-凭据设置)。
 
 | 客户端 | 远程配置字段 |
 | --- | --- |
@@ -13,11 +15,35 @@
 | DSH | `transport: "streamable-http"` 与 `url` |
 | VS Code | `type: "http"` 与 `url` |
 | Cursor | `url` |
-| Claude Desktop | 自定义连接器中粘贴地址，需预登记回调 |
+| Claude Desktop | 预填或手动添加自定义连接器，需预登记回调 |
+| ChatGPT | 在插件页添加地址，选择 OAuth，需预登记回调 |
+| Claude Code | 复制接入中心的 HTTP 添加命令 |
+| Gemini CLI、Qwen Code | `mcpServers` 中的 `httpUrl` |
+| Kimi Code CLI | `/mcp-config` 或在 `mcp.json` 中合并配置 |
+| OpenCode V2 | `mcp.servers` 中的 `type: "remote"` 与 `url` |
+| 通用 HTTP | 粘贴地址，选择 Streamable HTTP |
 
-连接后先问“今天有哪些课？”。回答应标明北京时间、来源和缺口。dev6 远程接入默认仅支持查询。客户端必须支持 OAuth，或能从密钥管理器安全注入 Bearer 令牌。令牌不写入配置、URL 或聊天。
+连接后先问“今天有哪些课？”。回答应标明北京时间、来源和缺口。远程接入默认仅支持查询。仅在本人单独授权时，允许受信任的客户端[在对话中布置任务](CONNECT.md#可用权限)。客户端必须支持 OAuth，或能从密钥管理器安全注入 Bearer 令牌。令牌不写入配置、URL 或聊天。
 
-当前开发版的远程 gateway 尚未部署到正式站点。网站开关关闭时，接入中心只显示离线演示，不要把本机地址分享给其他人。
+网站开关关闭时，接入中心只显示离线演示，不要把本机地址分享给其他人。
+
+### DSH 远程插件
+
+成员可使用[实验室索引或本站 ZIP](CONNECT.md#dsh-凭据设置)。维护者可按[只读插件分发说明](../maintainers/DSH-MARKET.md)生成索引，也可在 MCP 源码目录用 Node.js 离线导出站点插件。替换示例域名，每次指定一个尚不存在的目录。以下为常规站点示例，受信 HTTPS 隔离站在命令末尾加 `--trial`。
+
+```sh
+node adapters/dsh/export-remote.mjs https://gateway.example.org ./henubci-read
+node adapters/dsh/export-remote.mjs https://gateway.example.org ./henubci-chat --chat
+```
+
+导出目录含远程 MCP 配置、Skill 和说明，不含访问令牌。先在 DSH 凭据管理器设置与模式匹配的凭据，再通过插件管理器加载目录。首次推荐查询版。只在切换同一站点的权限模式时停用该站点的旧版本。保留其他站点和客户端的连接，勿同时导入补丁和插件。下文的本机安装与模拟步骤可跳过。
+
+维护者修改 `adapters/dsh/remote/` 内的 Skill 或加载模块后，在 MCP 根目录用 Node.js 22.18 或更新版本同步到配套网站。以下命令假定两仓分别位于同一父目录中的 `mcp` 与 `site`。先核对网站副本路径与依赖，`--write` 会更新生成文件，`--check` 会载入网站导出器并核对插件内容。
+
+```sh
+node adapters/dsh/sync-remote.mjs --write ../site/web
+node adapters/dsh/sync-remote.mjs --check ../site/web
+```
 
 ## 本机对话摘要
 
