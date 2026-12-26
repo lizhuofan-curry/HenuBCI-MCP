@@ -75,14 +75,17 @@ def stage(client, tag, parent):
 
 
 MODERN_FILES = {
-    "henubci.py", "henubci.command", "安装.command", "console.py",
+    "henubci.py", "launchers/henubci.command", "launchers/安装.command", "tools/console.py",
     "henubci_mcp/runtime/catalog.py", "henubci_mcp/runtime/clients.py",
     "henubci_mcp/runtime/discovery.py", "henubci_mcp/runtime/cli_options.py",
     "henubci_mcp/schedule/planning.py", "henubci_mcp/tasks/interactive.py",
 }
 
 
-V11_FILES = {"desktop_wheel.py", "versions.py", "版本管理.command", "henubci_mcp/tasks/coordination.py"}
+V11_FILES = {
+    "tools/desktop_wheel.py", "tools/versions.py",
+    "launchers/版本管理.command", "henubci_mcp/tasks/coordination.py",
+}
 
 
 def verify_sources(sources, tag):
@@ -164,8 +167,9 @@ def extract(archive, tag, parent):
 def allowed(name, *, legacy=False):
     if re.fullmatch(
         r"[\w-]+\.(py|swift|command)|README\.md|pyproject\.toml|uv\.lock|\.gitignore"
-        r"|(?:henubci_mcp(?:/(?:tasks|schedule|runtime|attachments|ui))?|tests|examples)/[a-zA-Z0-9_]+\.py"
-        r"|macos/vision\.swift|docs/[a-zA-Z0-9_-]+\.md", name
+        r"|launchers/(?:demo/)?[\w-]+\.command"
+        r"|(?:henubci_mcp(?:/(?:tasks|schedule|runtime|attachments|ui))?|tools|tests|examples)/[a-zA-Z0-9_]+\.py"
+        r"|macos/vision\.swift|docs/(?:[a-z0-9-]+/)?[a-zA-Z0-9_-]+\.md", name
     ):
         return True
     return not legacy and name in {

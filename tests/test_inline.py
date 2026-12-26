@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from pydantic import ValidationError
-import antigravity_acp as acp
+from examples import antigravity_acp as acp
 from henubci_mcp.tasks import interactive as ui
 
 
@@ -140,7 +140,7 @@ class ACP(unittest.IsolatedAsyncioTestCase):
 
 class Sandbox(unittest.IsolatedAsyncioTestCase):
     async def test_two_tools_no_business_access(self):
-        from inline_demo import make_demo
+        from examples.inline_demo import make_demo
         server = make_demo()
         tools = await server.list_tools()
         self.assertEqual({t.name for t in tools}, {"demo_inline_card", "demo_inline_result"})
@@ -148,13 +148,13 @@ class Sandbox(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(t.inputSchema["properties"])
 
     async def test_timeout_retains_draft_and_is_not_decline(self):
-        from inline_demo import make_demo
+        from examples.inline_demo import make_demo
         for bad in (0, -1, True, 301):
             with self.assertRaises(ValueError):
                 make_demo(wait_seconds=bad)
         server = make_demo(wait_seconds=300)
         ctx = NS(elicit=AsyncMock(side_effect=TimeoutError()))
-        with patch("inline_demo.forms",return_value=True):
+        with patch("examples.inline_demo.forms",return_value=True):
             result = await server._tool_manager.call_tool("demo_inline_card", {}, context=ctx)
         self.assertEqual(result["reason"], "form_timeout")
         self.assertEqual(result["state"], "pending")
@@ -175,7 +175,7 @@ class Sandbox(unittest.IsolatedAsyncioTestCase):
             self.assertIn("本机模拟", params.message)
             labels = params.requestedSchema["properties"]["decision"]["enum"]
             return types.ElicitResult(action="accept", content={"decision": labels[next(options)]})
-        entry = Path(__file__).resolve().parents[1] / "inline_demo.py"
+        entry = Path(__file__).resolve().parents[1] / "examples" / "inline_demo.py"
         params = StdioServerParameters(command=sys.executable, args=["-B",str(entry)])
         async with stdio_client(params) as rw, ClientSession(*rw,elicitation_callback=answer) as host:
             await host.initialize()
@@ -192,12 +192,12 @@ class Sandbox(unittest.IsolatedAsyncioTestCase):
 
 class ReceiptChecks(unittest.IsolatedAsyncioTestCase):
     async def test_each_result_matches_original_even_after_timeout_and_late_response(self):
-        from inline_demo import make_demo
+        from examples.inline_demo import make_demo
         server = make_demo()
         ctx = NS()
         call = server._tool_manager.call_tool
         choices = iter([2,0,1])
-        with patch("inline_demo.forms",return_value=True),patch("inline_demo.time") as clock:
+        with patch("examples.inline_demo.forms",return_value=True),patch("examples.inline_demo.time") as clock:
             clock.monotonic.return_value=0
             async def answer(text, form):
                 n=next(choices)
@@ -214,7 +214,7 @@ class ReceiptChecks(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((read['created'],read['declined'],read['pending']),(0,1,2))
 
     async def test_negative_mode_cannot_create_even_if_client_invents_choice(self):
-        from inline_demo import make_demo
+        from examples.inline_demo import make_demo
         call=make_demo(negative_only=True)._tool_manager.call_tool
         seen=[]
         async def answer(text, form):
@@ -224,7 +224,7 @@ class ReceiptChecks(unittest.IsolatedAsyncioTestCase):
             seen.append(text)
             value=options[1].replace("拒绝此草稿","确认布置任务") if len(seen)==1 else options[0]
             return NS(action='accept',data=form(decision=value))
-        with patch("inline_demo.forms",return_value=True):
+        with patch("examples.inline_demo.forms",return_value=True):
             out=[await call("demo_inline_card",{},context=NS(elicit=answer)) for _ in range(4)]
         self.assertEqual([r["created"] for r in out],[0]*4)
         self.assertEqual(out[0]["reason"],"invalid_form")

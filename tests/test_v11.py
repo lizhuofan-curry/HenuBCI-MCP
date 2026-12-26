@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-import versions
+from tools import versions
 from henubci_mcp.runtime import updates
 from henubci_mcp.tasks.coordination import delivery, knowledge, report, Problem
 
@@ -73,7 +73,7 @@ class VersionTests(TestCase):
     def test_failed_switch_keeps_original(self):
         before = (self.root/".henubci-versions.json").read_bytes()
         (self.root/"link").symlink_to(self.root/"new")
-        (self.root/"new/versions.py").unlink()
+        (self.root/"new/tools/versions.py").unlink()
         for bad in ("link", "../old", "new"):
             with self.assertRaises(Problem):
                 versions.select(self.root,"switch",bad)
@@ -103,7 +103,7 @@ class VersionTests(TestCase):
 class DesktopWheelTests(TestCase):
     def test_only_named_locked_wheel(self):
         import hashlib
-        from desktop_wheel import requirement
+        from tools.desktop_wheel import requirement
         with TemporaryDirectory() as d:
             wheel = Path(d)/"sample.whl"
             wheel.write_bytes(b"fixture")

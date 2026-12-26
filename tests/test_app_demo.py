@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
-from app_demo import Demo, make_app, URI, MIME
+from examples.app_demo import Demo, make_app, URI, MIME
 
 
 class AppTests(unittest.IsolatedAsyncioTestCase):
@@ -29,7 +29,7 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
 
     def test_replay_timeout_and_separate_connections(self):
         demo = Demo()
-        with patch('app_demo.time.monotonic',return_value=0):
+        with patch('examples.app_demo.time.monotonic',return_value=0):
             rows = demo.start()
             first = demo.result()['receipts']
             def ticket(i,j):
@@ -43,7 +43,7 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('无效', demo.respond(*ticket(0,2)))
             self.assertIn('form_cancelled',demo.respond(*ticket(1,0)))
             self.assertIn('无效', demo.respond(*ticket(1,2)))
-        with patch('app_demo.time.monotonic',return_value=45):
+        with patch('examples.app_demo.time.monotonic',return_value=45):
             self.assertIn('无效',demo.respond(*ticket(2,2)))
             self.assertIn('done',demo.respond(*ticket(3,2)))
             result=demo.result()

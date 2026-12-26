@@ -307,14 +307,14 @@ class Center:
             if not data["complete"]:
                 print("有栏目未读全或无法核验，请在查询工具中复查。")
         elif choice == "8":
-            from console import main as console_main
+            from tools.console import main as console_main
             import asyncio
 
             if self.demo:
                 print("下列查询仅使用离线演示数据。")
             asyncio.run(console_main(self.demo, interactive=True))
         elif choice == "9":
-            from console import main as console_main
+            from tools.console import main as console_main
             import asyncio
 
             asyncio.run(console_main(True, interactive=True))

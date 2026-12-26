@@ -130,8 +130,8 @@ def handoff(reason, notice, key=None):
             operationId=key,
             next="先用 get_operation_status 查询原编号。仅 pending 时由本人在独立终端核对，"
                  "或使用原网站确认页。不要重新创建或代为执行。",
-            terminal={"review": f"./henubci.command decide {key}",
-                      "reject": f"./henubci.command decline {key}"},
+            terminal={"review": f"./launchers/henubci.command decide {key}",
+                      "reject": f"./launchers/henubci.command decline {key}"},
         )
     return result
 
