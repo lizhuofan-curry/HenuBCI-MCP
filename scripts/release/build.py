@@ -11,7 +11,7 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-from common import channels, NAME, URL, asset_url, demo_args, lobe_manifest, require, save_json, sha, stem, version
+from common import channels, client_document, NAME, URL, asset_url, demo_args, lobe_manifest, require, save_json, sha, stem, version
 
 TEMPLATES = Path(__file__).resolve().parents[2]
 BASE = set(("server.py control_center.py henubci.py service.py tools/console.py connect.py "
@@ -37,7 +37,7 @@ def source_files(root):
             continue
         require(path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root),
                 "Unsafe input: " + key)
-        dest[key] = path.read_bytes()
+        dest[key] = client_document(key, path.read_bytes())
     require(BASE <= app.keys(), "Incomplete tag contents")
     # Older stable tags have no launcher, pairing shortcut or license files.
     for name in ("launchers/版本管理.command", "launchers/安装.command", "launchers/对话配对.command",

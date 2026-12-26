@@ -105,9 +105,11 @@ def chat_decision(q, key, decision):
     """Only an opted-in bridge with the original connection's proof can submit."""
     channel = chat_channel(q)
     ticket = q.chat_tickets.get(key) if channel else None
-    if decision != "cancel" and ticket and ticket[0] == channel:
+    if ticket and ticket[0] == channel and (decision != "cancel" or getattr(q, "remote_chat", False)):
         result = operation(q, "chat", key, choice=decision, proof=ticket[1])
         if result["state"] == "pending":
+            if decision == "cancel" and result.get("chatDecision") == "cancel":
+                return chat_handoff(result, decision)
             raise Problem("尚未取得最终回执，请按原编号查询。")
         return result
     current = operation(q, "status" if decision == "cancel" else "preview", key)
@@ -348,11 +350,20 @@ class Actions:
         member_names: Names | None = None,
         group_names: Names | None = None,
     ) -> dict:
-        """预览新任务，不发布。北京时间截止，如下周五下午五点或带时区的 ISO 时间。附件限本人已上传编号。 可用 member_names、group_names 代替对应编号。只有唯一全名自动匹配。"""
+        """仅预览。指定任务需要成员或小组。可领取的公告用 kind=announcement，可不指定成员，可设 capacity 人数上限，不选小组。北京时间截止，也可用带时区的 ISO 时间。附件限本人已上传编号。可用 member_names、group_names 代替对应编号。只有唯一全名自动匹配。"""
+        if kind == "announcement" and (group_ids or group_names):
+            return {"state": "needs_input", "field": "group", "executed": False,
+                    "notice": "公告不能指定小组。请选择预先加入的成员，或留空让成员自行领取。"}
+        if kind == "assigned" and capacity is not None:
+            return {"state": "needs_input", "field": "capacity", "executed": False,
+                    "notice": "指定任务不设人数上限。要改为可领取的公告，还是保留指定任务并去掉上限？"}
         resolved = roster(self, member_ids, group_ids, member_names, group_names, allow_empty=kind == "announcement")
         if isinstance(resolved, dict):
             return resolved
         member_ids, group_ids = resolved
+        if capacity is not None and len(set(member_ids)) > capacity:
+            return {"state": "needs_input", "field": "capacity", "executed": False,
+                    "notice": "预先加入的成员已超过公告人数上限，请调整名单或上限。"}
         deadline = _resolve_deadline(deadline)
         task = dict(
             title=title,

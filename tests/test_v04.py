@@ -403,13 +403,14 @@ class UpdateFlow(unittest.TestCase):
         self.assertLess(version(rc), version("v0.9.0"))
         with self.assertRaises(Problem):
             version("0.9.0-rc.")
-        with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(
-            200, json=dict(tag_name=rc, draft=False, prerelease=False)
-        ))) as client:
-            with self.assertRaises(Problem):
-                latest(client)
-            with self.assertRaises(Problem):
-                stage(client, rc, Path("."))
+        for candidate in (rc, "v0.14.0.dev1", "v0.14.0.dev2", "v0.14.0.dev3", "v0.14.0-rc.1", "v0.14.0rc1", "v0.14.0-rc.2", "v0.14.0rc2"):
+            with self.subTest(candidate=candidate), httpx.Client(transport=httpx.MockTransport(
+                lambda req: httpx.Response(200, json=dict(tag_name=candidate, draft=False, prerelease=False))
+            )) as client:
+                with self.assertRaises(Problem):
+                    latest(client)
+                with self.assertRaises(Problem):
+                    stage(client, candidate, Path("."))
 
 
     def test_upgrade_and_checksum(self):

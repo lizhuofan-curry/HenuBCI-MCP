@@ -121,6 +121,9 @@ def proxy(remote, tools, *, cards=False):
     from mcp.server.fastmcp import FastMCP
     from .guides import instructions as intro, register_guides
     previews = any(name.startswith("prepare_") for name in allowed)
+    if "decide_operation_in_chat" in allowed:
+        instructions = ""
+        cards = False
     server = Server("henubci", instructions=intro(allowed, remote=True, previews=previews)
                     + (instructions if previews else ""))
     guides = FastMCP("henubci-guides")
@@ -177,7 +180,7 @@ async def _connect(url, folder=None, sock=None):
                     if folder is not None:
                         from .tasks.card_bridge import READS, offer
                         names = {tool.name for tool in tools}
-                        if (set(READS) | {"prepare_create_task"}) <= names:
+                        if "decide_operation_in_chat" not in names and (set(READS) | {"prepare_create_task"}) <= names:
                             cards = True
                             await stack.enter_async_context(offer(
                                 folder, remote, url.removesuffix("/connect/mcp"), reserved=sock))

@@ -90,7 +90,7 @@ addEventListener('message',e=>{
   if(m.method==='ui/notifications/tool-result')mount(m.params);
   else if(!m.method&&requests.has(m.id)){requests.get(m.id)(m);requests.delete(m.id)}
 });
-rpc('ui/initialize',{appInfo:{name:'HenuBCI demo',version:'0.13.0'},appCapabilities:{},protocolVersion:'2026-01-26'})
+rpc('ui/initialize',{appInfo:{name:'HenuBCI demo',version:'0.14.0-rc.2'},appCapabilities:{},protocolVersion:'2026-01-26'})
 .then(()=>{send({method:'ui/notifications/initialized',params:{}});resize()})
 .catch(()=>cards.textContent='无法连接卡片，未执行。');
 </script></html>"""

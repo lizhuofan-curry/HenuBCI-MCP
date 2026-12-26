@@ -14,6 +14,21 @@ REGISTRY = "https://registry.modelcontextprotocol.io/v0.1/servers/" + NAME.repla
 SEMVER = r"(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})"
 
 
+def client_document(path, data):
+    """Keep source-only directories navigable from either client archive."""
+    if not path.endswith(".md"):
+        return data
+    prefix = "../" * path.count("/")
+    for target in ("mobile/", "adapters/dsh/", "skills/henubci/", "packaging/mcpb/", "scripts/release/",
+                   "mobile/README.md", "mobile/CLAUDE.md"):
+        view = "tree" if target.endswith("/") else "blob"
+        data = data.replace(
+            f"]({prefix}{target})".encode(),
+            f"]({URL}/{view}/main/{target})".encode(),
+        )
+    return data
+
+
 def require(ok, message):
     if not ok:
         raise ValueError(message)

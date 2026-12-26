@@ -4,6 +4,7 @@ import hashlib
 import re
 import secrets
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from html import escape
 from urllib.parse import quote, urlencode
@@ -12,9 +13,10 @@ from mcp.server.auth.handlers.token import TokenHandler
 from mcp.server.auth.middleware.client_auth import ClientAuthenticator
 from mcp.server.auth.provider import AuthorizationCode, RefreshToken, TokenError
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
-from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from .app import HEADERS, SESSION
+from .oauth_views import RECENT_LIMIT, page
 
 CIMD = "https://claude.ai/oauth/mcp-oauth-client-metadata"
 CLIENTS = (CIMD, "henubci-claude")
@@ -52,29 +54,6 @@ def error(kind="invalid_request", status=400):
     return JSONResponse({"error": kind}, status, headers=HEADERS)
 
 
-def page(title, body, status=200, *, brand="Claude", destination="https://claude.ai"):
-    policy = (
-        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
-        "frame-ancestors 'none'; form-action 'self'"
-        + (f" {destination}" if destination else "")
-    )
-    return HTMLResponse(
-        f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title} · HenuBCI</title>
-<style>
-*{{box-sizing:border-box}}body{{background:#f1f6f4;color:#173a33;font:16px/1.65 system-ui;margin:0}}
-main{{max-width:500px;margin:6vh auto;padding:24px;background:white;border-radius:20px;overflow-wrap:anywhere}}
-header{{color:#11614e;font-weight:600}}h1{{font-size:24px}}small{{color:#546d64}}
-button,a{{display:block;text-align:center;text-decoration:none;margin:14px 0;padding:12px;border:0;
-border-radius:12px;color:white;background:#11604f;width:100%;font:inherit;font-weight:600}}
-button[value=deny]{{background:#edf4f1;color:#26443b}}
-</style><main><header>HenuBCI　/　{brand}</header><h1>{title}</h1>{body}</main></html>""",
-        status,
-        headers={**HEADERS, "Referrer-Policy": "same-origin", "Content-Security-Policy": policy},
-    )
-
-
 @dataclass
 class Grant:
     member: str
@@ -88,6 +67,12 @@ class Grant:
     spent: set = field(default_factory=set)
     drafts: dict = field(default_factory=dict)
     operations: dict = field(default_factory=dict, repr=False)
+    remember: bool = False
+    device: str = ""
+    chat: object | None = field(default=None, repr=False)
+    # Volatile summaries belong to this connection only, including read-only
+    # projections of it. GrantStore's explicit field whitelist excludes them.
+    recent: deque = field(default_factory=lambda: deque(maxlen=RECENT_LIMIT), repr=False, compare=False)
 
 
 class Provider:
@@ -282,11 +267,12 @@ class Provider:
 
     def issue(self, grant):
         access, refresh = random_key(), random_key()
-        ttl = min(600, grant.until - int(time.time()))
+        now = int(time.time())
+        ttl = min(600, grant.until - now)
         if ttl <= 0:
             raise TokenError("invalid_grant")
         grant.access, grant.refresh = digest(access), digest(refresh)
-        grant.expires = int(time.time()) + ttl
+        grant.expires = now + ttl
         return OAuthToken(access_token=access, refresh_token=refresh, expires_in=ttl, scope=grant.scope)
 
     async def load_refresh_token(self, client, refresh_token):
@@ -311,7 +297,7 @@ class Provider:
         grant = self.grants.get(self.grant_key(refresh_token.subject, client.client_id))
         if not grant or grant.client != client.client_id or grant.refresh != digest(refresh_token.token):
             raise TokenError("invalid_grant")
-        if len(grant.spent) >= 256:
+        if len(grant.spent) >= (8192 if grant.remember else 256):
             raise TokenError("invalid_grant")
         grant.spent.add(grant.refresh)
         return self.issue(grant)
@@ -358,5 +344,5 @@ class Provider:
             return None
         key = digest(auth[0][7:])
         return next(
-            (g for g in self.grants.values() if g.access == key and g.expires > time.time()), None
+            (g for g in self.grants.values() if g.access == key and min(g.until, g.expires) > time.time()), None
         )

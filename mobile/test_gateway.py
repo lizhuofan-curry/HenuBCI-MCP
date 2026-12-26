@@ -5,8 +5,9 @@ import base64
 import hashlib
 import re
 import secrets
+import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -37,7 +38,7 @@ class Gateway(unittest.TestCase):
     def site(self, req):
         if req.url.params.get("section") == "courses":
             return httpx.Response(200, json={"data": {"day": "2026-01-01", "courses": 1, "rows": [
-                dict(title="模拟课", location="教室", start="08:00", finish="08:45", teacher="hidden")]}})
+                dict(title="模拟课", location="教室", start="08:00", finish="08:45", teacher="hidden-teacher-marker")]}})
         return test_claude.ConnectorTests.site(self, req)
 
     def register(self, target=TARGET):
@@ -87,6 +88,41 @@ class Gateway(unittest.TestCase):
         return self.c.post(RESOURCE, json=payload, headers={
             "authorization": "Bearer " + token["access_token"], "accept": "application/json, text/event-stream"})
 
+    def test_local_handoff_explains_client_callback_without_changing_destination(self):
+        from .oauth_views import consent
+        for target in (TARGET, "http://localhost:55117/callback", "http://[::1]:55117/callback",
+                       "https://chatgpt.com/connector_platform_oauth_redirect"):
+            with self.subTest(target=target):
+                page = consent("<fixture>", "abc", "<client>", target, {"read"}, False)
+                html = page.body.decode()
+                policy = page.headers["content-security-policy"]
+                self.assertIn(f"form-action 'self' {target}", policy)
+                self.assertIn("default-src 'none'", policy)
+                self.assertNotIn("<script", html)
+                self.assertNotIn(f'href="{target}"', html)
+                self.assertIn("&lt;client&gt;", html)
+                self.assertIn("&lt;fixture&gt;", html)
+                self.assertEqual("Authentication complete" in html, target.startswith("http://"))
+                self.assertEqual("本机回调地址" in html, target.startswith("http://"))
+
+    def test_management_counts_only_current_authorizations(self):
+        path = AUTH + "/manage"
+        self.c.cookies.set(SESSION, "fixture")
+        empty = self.c.get(path).text
+        self.assertIn('href="/ai-connect"', empty)
+        self.assertIn("尚未到期的授权 · 0", empty)
+        self.assertIn("暂无授权", empty)
+        self.assertIn("暂无调用记录", empty)
+        self.issue(minutes="15")
+        self.c.cookies.set(SESSION, "fixture")
+        granted = self.c.get(path).text
+        self.assertIn("尚未到期的授权 · 1", granted)
+        self.assertNotIn("暂无授权", granted)
+        self.assertNotIn("连接成功", granted)
+        self.assertIn("在线状态请在客户端查看", granted)
+        with patch("time.time", return_value=time.time() + 901):
+            self.assertIn("尚未到期的授权 · 0", self.c.get(path).text)
+
     def test_read_only_profile_limits_discovery_consent_and_pat(self):
         app = create("lab.test", httpx.MockTransport(self.site), provider=MultiProvider)
         with TestClient(app, base_url=ORIGIN) as client, patch.object(self, "c", client):
@@ -118,6 +154,37 @@ class Gateway(unittest.TestCase):
             self.assertEqual(res.status_code, 400)
             self.assertNotIn("/api/mcp/tasks", self.calls)
 
+    def test_dsh_read_header_restricts_chat_grant_for_each_request(self):
+        from .gateway import ChatProvider
+        from henubci_mcp.remote_catalog import BASIC, CHAT_TOOLS, QUERIES
+
+        with patch.dict("os.environ", MCP_REMOTE_CHAT_SECRET="a" * 64):
+            app = create("lab.test", httpx.MockTransport(self.site), provider=ChatProvider)
+        with TestClient(app, base_url=ORIGIN) as client, patch.object(self, "c", client):
+            client.cookies.set(SESSION, "fixture")
+            manage = AUTH + "/manage"
+            csrf = re.search('name="csrf" value="([^"]+)', client.get(manage).text)[1]
+            page = client.post(manage, headers=BROWSER, data=dict(
+                csrf=csrf, create_pat="yes", level="chat", minutes="15",
+            ))
+            token = {"access_token": re.search("<code>([^<]+)", page.text)[1]}
+
+            def names():
+                return {t["name"] for t in self.rpc(token).json()["result"]["tools"]}
+
+            self.assertEqual(names(), BASIC | QUERIES | CHAT_TOOLS)
+            client.headers["x-henubci-access"] = "read"
+            self.assertEqual(names(), BASIC | QUERIES)
+            self.assertIn("模拟课", self.rpc(token, "get_today_courses").text)
+            for name in CHAT_TOOLS:
+                self.assertTrue(self.rpc(token, name).json()["result"]["isError"])
+            self.assertNotIn("/api/mcp/tasks", self.calls)
+            self.assertNotIn("/api/mcp/remote-grant", self.calls)
+            client.headers["x-henubci-access"] = "write"
+            self.assertEqual(self.rpc(token).status_code, 403)
+            del client.headers["x-henubci-access"]
+            self.assertEqual(names(), BASIC | QUERIES | CHAT_TOOLS)
+
     def test_revoke_during_read_does_not_disclose_response(self):
         class Captured(MultiProvider):
             def __init__(provider, origin):
@@ -139,7 +206,6 @@ class Gateway(unittest.TestCase):
             self.assertEqual(self.rpc(token).status_code, 401)
 
     def test_registration_budget_recovers(self):
-        import time
         start = time.monotonic()
         for _ in range(60):
             self.assertEqual(self.register().status_code, 201)
@@ -148,10 +214,10 @@ class Gateway(unittest.TestCase):
             self.assertEqual(self.register().status_code, 201)
 
     def test_extended_scopes_are_not_inherited(self):
-        from henubci_mcp.remote_catalog import SUPPORTED, QUERIES, BASIC
+        from henubci_mcp.remote_catalog import EXTRA, LEGACY_DRAFT, QUERIES, BASIC
         self.issue("full", BOTH)
         self.issue("full", WORKSPACE)
-        for mode, expected in (("workspace", QUERIES | BASIC), ("full", SUPPORTED)):
+        for mode, expected in (("workspace", QUERIES | BASIC), ("full", BASIC | LEGACY_DRAFT | QUERIES | EXTRA)):
             _, token = self.issue(mode, ALL)
             tools = self.rpc(token).json()["result"]["tools"]
             self.assertEqual({t["name"] for t in tools}, expected)
@@ -167,7 +233,6 @@ class Gateway(unittest.TestCase):
         self.assertNotIn("/api/mcp/tasks", self.calls)
 
     def test_short_grant_cannot_refresh_after_limit(self):
-        import time
         cid, token = self.issue(minutes="15")
         self.assertEqual(self.rpc(token).status_code,200)
         form = dict(grant_type="refresh_token", client_id=cid, resource=URL, refresh_token=token["refresh_token"])
@@ -200,7 +265,6 @@ class Gateway(unittest.TestCase):
                 self.assertTrue(self.rpc(token,"prepare_task").json()["result"]["isError"])
             self.assertEqual(post(revoke=cid).status_code,200)
             self.assertEqual(self.rpc(token).status_code,401)
-        import time
         text=post(create_pat="yes",level="full",minutes="15").text
         token={"access_token":re.search("<code>([^<]+)",text)[1]}
         with patch("time.time",return_value=time.time()+901):
@@ -218,7 +282,6 @@ class Gateway(unittest.TestCase):
         self.assertEqual(self.c.post(path,headers=BROWSER,data=form).status_code,403)
         cid=re.search(r"pat:[a-zA-Z0-9_-]{12}",response.text)[0]
         token={"access_token":re.search("<code>([^<]+)",response.text)[1]}
-        from unittest.mock import AsyncMock
         with patch("mobile.claude.Site.identity",new=AsyncMock(return_value=("other","模拟其他人"))):
             self.assertNotIn(cid,self.c.get(path).text)
             self.assertEqual(self.c.post(path,headers=BROWSER,data=dict(revoke=cid,csrf=csrf())).status_code,400)
@@ -227,6 +290,69 @@ class Gateway(unittest.TestCase):
         self.assertEqual(self.rpc(token).status_code,401)
         self.active=True
         self.assertEqual(self.rpc(token).status_code,401)
+
+    def test_personal_device_and_recent_calls_are_private_and_revocable(self):
+        self.c.cookies.set(SESSION, "fixture")
+        path = AUTH + "/manage"
+
+        def post(**fields):
+            page = self.c.get(path)
+            csrf = re.search('name="csrf" value="([^"]+)', page.text)[1]
+            return self.c.post(path, data=dict(csrf=csrf, **fields), headers=BROWSER)
+
+        create = dict(create_pat="yes", minutes="15", level="read")
+        for device in ("x" * 37, "不合法\x00备注"):
+            self.assertEqual(post(device=device, **create).status_code, 400)
+        page = post(device=" 电脑 <test> ", **create)
+        token = {"access_token": re.search("<code>([^<]+)", page.text)[1]}
+        cid = re.search(r"pat:[a-zA-Z0-9_-]{12}", page.text)[0]
+        self.assertIn("暂无调用记录", self.c.get(path).text)
+        self.assertIn("模拟课", self.rpc(token, "get_today_courses").text)
+        view = self.c.get(path)
+        self.assertIn("no-store", view.headers["cache-control"])
+        self.assertIn("电脑 &lt;test&gt;", view.text)
+        self.assertIn('title="get_today_courses">今日课表</span><b>成功', view.text)
+        for private in ("模拟课", "教室", "hidden-teacher-marker", token["access_token"]):
+            self.assertNotIn(private, view.text)
+        with patch("mobile.claude.Site.identity", new=AsyncMock(return_value=("other", "模拟其他人"))):
+            other = self.c.get(path)
+            self.assertIn("暂无调用记录", other.text)
+            for private in (cid, "电脑 &lt;test&gt;", "get_today_courses"):
+                self.assertNotIn(private, other.text)
+        self.assertEqual(post(revoke=cid).status_code, 200)
+        self.assertIn("暂无调用记录", self.c.get(path).text)
+        self.assertEqual(self.rpc(token).status_code, 401)
+
+    def test_recent_calls_are_limited_across_grants_and_hide_expired_credentials(self):
+        first, second = [self.issue(minutes="15")[1] for _ in range(2)]
+        self.c.cookies.set(SESSION, "fixture")
+        path = AUTH + "/manage"
+        for _ in range(7):
+            for token in (first, second):
+                self.assertFalse(self.rpc(token, "get_today_courses").json()["result"]["isError"])
+        self.assertEqual(self.c.get(path).text.count('<span title="get_today_courses">'), 12)
+        with patch("time.time", return_value=time.time() + 901):
+            view = self.c.get(path).text
+            self.assertIn("暂无调用记录", view)
+            self.assertNotIn("get_today_courses", view)
+
+    def test_recent_activity_retains_only_known_labels(self):
+        from .claude_auth import Grant
+        from .tool_catalog import record_call
+        from .oauth_views import ACTIVITY, RECENT_LIMIT
+        from henubci_mcp.remote_catalog import BASIC, CHAT_TOOLS, QUERIES
+        self.assertFalse((BASIC | QUERIES | CHAT_TOOLS) - ACTIVITY.keys())
+        grant = Grant("u", "mock", "client", 0)
+        record_call(grant, "unknown-client-name", {"state": "caller-supplied"})
+        self.assertFalse(grant.recent)
+        for _ in range(RECENT_LIMIT + 1):
+            record_call(grant, "get_today_courses", {"error": "secret"})
+        self.assertEqual(len(grant.recent), RECENT_LIMIT)
+        self.assertEqual(grant.recent[-1][2], "失败")
+        for fields, expected in [({"chatDecision": "cancel"}, "已暂缓"), ({"timedOut": True}, "等待超时")]:
+            record_call(grant, "wait_operation_result", {"state": "pending", **fields})
+            self.assertEqual(grant.recent[-1][2], expected)
+        self.assertNotIn("secret", repr(grant.recent))
 
     def test_names_dates_and_no_implicit_commit(self):
         import json
@@ -349,7 +475,7 @@ class Gateway(unittest.TestCase):
         self.assertEqual(writer["scope"], BOTH)
         self.assertEqual({t["name"] for t in self.rpc(reader).json()["result"]["tools"]},
                          {"get_my_task_summary", "get_today_courses"})
-        self.assertNotIn("hidden", self.rpc(reader, "get_today_courses").text)
+        self.assertNotIn("hidden-teacher-marker", self.rpc(reader, "get_today_courses").text)
         self.assertIn("模拟课", self.rpc(reader, "get_today_courses").text)
         args = dict(title="模拟", description="测试", executor_names=["测试成员"])
         self.assertTrue(self.rpc(reader, "prepare_task", **args).json()["result"]["isError"])
@@ -502,3 +628,11 @@ async def app_for_test(app):
     finally:
         await receive.put(dict(type="lifespan.shutdown"))
         await asyncio.wait_for(task, 5)
+
+
+class ChatDecisionRegression(unittest.TestCase):
+    def test_chat_cancel_is_accepted_by_guard(self):
+        import inspect
+        from .chat import Chat
+        source = inspect.getsource(Chat.check_decision)
+        self.assertIn('"cancel"', source)

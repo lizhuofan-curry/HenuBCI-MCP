@@ -4,6 +4,6 @@ ENV PYTHONPATH=/srv/deps PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY deps/ /srv/deps/
 COPY service.py /srv/
 COPY henubci_mcp/ /srv/henubci_mcp/
-COPY business.py app.py claude.py claude_auth.py gateway.py __init__.py index.html /srv/mobile/
+COPY business.py chat.py grant_store.py app.py claude.py claude_auth.py oauth_views.py oauth_routes.py tool_catalog.py upstream.py gateway.py __init__.py index.html /srv/mobile/
 USER 65532:65532
 CMD ["python","-m","uvicorn","mobile.app:factory","--factory","--host","0.0.0.0","--port","8080","--no-access-log","--no-proxy-headers","--limit-concurrency","32","--log-level","warning"]

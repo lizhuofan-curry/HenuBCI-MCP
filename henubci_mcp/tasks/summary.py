@@ -62,9 +62,9 @@ def _details(preview, *, direct=False):
     target = next((preview[k] for k in ("task", "after", "record", "course")
                    if isinstance(preview.get(k), dict)), preview)
     title = _text(target.get("title") or target.get("name") or preview.get("title"))
+    announcement = target.get("kind") == "announcement"
     if title:
-        kind = "公告" if target.get("kind") == "announcement" else ""
-        yield f"📌 {kind}「{title}」"
+        yield "📌 " + ("公告" if announcement else "") + f"「{title}」"
     description = _text(target.get("description") or preview.get("body") or preview.get("reason"), 20000 if direct else 180)
     if description:
         yield "📄 " + description
@@ -90,14 +90,24 @@ def _details(preview, *, direct=False):
                 labels[m["id"]] = name
             names.append(name)
         shown = "、".join(filter(None, names))
-        yield f"👥 涉及 {len(members)} 人" + (" · " + shown if shown else "") + ("等" if not direct and len(members) > 5 and shown else "")
+        if direct and announcement:
+            yield "👥 " + ("预先加入 " + shown if shown else "未预先指定成员")
+        else:
+            yield f"👥 涉及 {len(members)} 人" + (" · " + shown if shown else "") + ("等" if not direct and len(members) > 5 and shown else "")
     if direct:
         groups = preview.get("groups")
         if groups:
             yield "小组 " + "、".join(_text(name) for name in groups.values())
         if target.get("delivery") in ("individual", "shared"):
             yield "📦 " + ("共同提交" if target["delivery"] == "shared" else "个人提交")
-        if target.get("capacity") is not None:
+        if announcement:
+            limit = target.get("capacity")
+            quota = f"总人数上限 {limit} 人" if limit is not None else "不限人数"
+            if limit is not None and isinstance(members, list) and len(members) >= limit:
+                yield f"📣 预先加入者已占满名额 · {quota}"
+            else:
+                yield f"📣 开放领取 · {quota}"
+        elif target.get("capacity") is not None:
             yield f"人数上限 {target['capacity']}"
         for item in target.get("personalAssignments") or []:
             member = labels.get(item["studentId"], f"#{item['studentId']}")
@@ -122,6 +132,9 @@ def _details(preview, *, direct=False):
 def pending_summary(data):
     preview = data.get("preview")
     action = LABELS.get(data.get("action"), "这项操作")
+    if (data.get("action") == "create" and isinstance(preview, dict)
+            and isinstance(preview.get("task"), dict) and preview["task"].get("kind") == "announcement"):
+        action = "发布公告"
     lines = [f"📝 待确认 · {action} · 尾号 {data['operationId'][-6:]}"]
     if isinstance(preview, dict):
         lines.extend(_details(preview, direct=bool(data.get("chatExecution"))))

@@ -22,4 +22,5 @@ prepare_close_claims
 """.split())
 RECEIPTS = frozenset({"get_operation_preview", "get_operation_status"})
 EXTRA = PROPOSALS | RECEIPTS | {"prepare_attachment_upload"}
-SUPPORTED = BASIC | LEGACY_DRAFT | QUERIES | EXTRA
+CHAT_TOOLS = RECEIPTS | {"prepare_create_task", "decide_operation_in_chat", "wait_operation_result"}
+SUPPORTED = CHAT_TOOLS | BASIC | LEGACY_DRAFT | QUERIES | EXTRA

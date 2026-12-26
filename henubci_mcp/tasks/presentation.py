@@ -113,6 +113,10 @@ def readable(name, output, args):
     data = output["result"] if "source" in output and "result" in output else output
     if not isinstance(data, dict):
         return None
+    if name in ("prepare_create_task", "get_operation_preview", "decide_operation_in_chat",
+                "wait_operation_result", "get_operation_status") and data.get("operationId") and output.get("remoteChat"):
+        # Some clients expose only text to the model. Preserve the reference, never a proof.
+        return (data.get("chatConfirmation") or data["notice"]) + "\n\n操作编号 " + data["operationId"]
     if data.get("state") == "needs_input" and data.get("notice"):
         lines = ["💬 " + _text(data["notice"])]
         for i, row in enumerate(data.get("candidates", []), 1):

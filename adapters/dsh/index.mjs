@@ -1,6 +1,7 @@
 // DSH adapter for the local, independently paired approval channel only.
 // Never register a tool that accepts a UI response, ticket, or credential.
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
@@ -117,9 +118,10 @@ export function apply(ctx, config) {
             return active === pending && client === channel ? answer : cancel()
           } catch { return cancel() }
         })
+        const demoFile = join(root, 'examples', 'inline_demo.py')
         await channel.connect(new StdioClientTransport({
           command: join(root, '.venv/bin/python'), cwd: root, stderr: 'ignore',
-          args: cardName ? ['-B','-m','henubci_mcp.portable','--cards',cardName] : sandbox ? ['-B',join(root,'inline_demo.py'),...(negativeOnly?['--negative-only']:[])] : ['-B', join(root, 'server.py'), '--tasks', '--profile', 'receipts'], env: {PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8'}
+          args: cardName ? ['-B','-m','henubci_mcp.portable','--cards',cardName] : sandbox ? ['-B',existsSync(demoFile) ? demoFile : join(root, 'inline_demo.py'),...(negativeOnly?['--negative-only']:[])] : ['-B', join(root, 'server.py'), '--tasks', '--profile', 'receipts'], env: {PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8'}
         }))
         if (client !== channel || signal.aborted) throw Error()
       }
