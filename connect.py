@@ -3,7 +3,10 @@
 from contextlib import contextmanager
 from copy import copy
 import errno
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 import socket
 import threading
 import getpass
@@ -17,6 +20,12 @@ import socketserver
 import stat
 import sys
 import httpx
+from henubci_mcp.runtime.ipc import (
+    LOOPBACK_FILE,
+    loopback_bridge,
+    preferred_transport,
+    probe_loopback,
+)
 from service import Queries, Problem, dispatch
 
 SOCK = ".personal.sock"
@@ -89,6 +98,15 @@ def _login(client, username, password, chat):
     return queries
 
 
+def _dispatch_request(queries, req):
+    channel = req.get("chatClient")
+    if isinstance(channel, str) and re.fullmatch("[0-9a-f]{32}", channel) and getattr(queries, "chat_grant", None):
+        # Per-request context. The shared proof cache stays in this login process.
+        queries = copy(queries)
+        queries.chat_client = channel
+    return dispatch(queries, req["name"], req["args"])
+
+
 class Handler(socketserver.StreamRequestHandler):
     def handle(self):
         self.connection.settimeout(20)
@@ -99,17 +117,14 @@ class Handler(socketserver.StreamRequestHandler):
             self.wfile.write(b'{"error":"Request too large"}\n')
             return
         req = json.loads(raw)
-        queries = self.server.queries
-        channel = req.get("chatClient")
-        if isinstance(channel, str) and re.fullmatch("[0-9a-f]{32}", channel) and getattr(queries, "chat_grant", None):
-            # Per-request context. The shared proof cache stays in this login process.
-            queries = copy(queries)
-            queries.chat_client = channel
-        result = dispatch(queries, req["name"], req["args"])
+        result = _dispatch_request(self.server.queries, req)
         self.wfile.write(json.dumps(result, ensure_ascii=False).encode() + b"\n")
 
 
-class Local(socketserver.UnixStreamServer):
+_UnixServerBase = getattr(socketserver, "UnixStreamServer", socketserver.TCPServer)
+
+
+class Local(_UnixServerBase):
     def clean_previews(self, logout=False):
         queries = getattr(self, "queries", None)
         if queries and queries.files:
@@ -131,11 +146,12 @@ class Local(socketserver.UnixStreamServer):
 
 def prepare_terminal():
     os.chdir(Path(__file__).resolve().parent)
-    os.umask(0o077)
+    if os.name != "nt":
+        os.umask(0o077)
     warnings.simplefilter("error", getpass.GetPassWarning)
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise Problem("请在交互式终端中运行。")
-    if stat.S_IMODE(os.stat(".").st_mode) & 0o077:
+    if os.name != "nt" and stat.S_IMODE(os.stat(".").st_mode) & 0o077:
         raise Problem("请将本项目目录权限设为 700。")
 
 
@@ -163,25 +179,56 @@ def check_socket():
 
 @contextmanager
 def exclusive_login():
-    with os.fdopen(
-        os.open(".personal.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600), "r+"
-    ) as lock:
+    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+    with os.fdopen(os.open(".personal.lock", flags, 0o600), "r+") as lock:
         if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
             raise Problem("登录锁路径异常。")
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise Problem("已有登录窗口或正在登录，请回到原窗口。")
-        state = check_socket()
+        if fcntl is not None:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise Problem("已有登录窗口或正在登录，请回到原窗口。")
+        else:
+            try:
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                raise Problem("已有登录窗口或正在登录，请回到原窗口。")
+        if preferred_transport() == "unix":
+            state = check_socket()
+            stale_hint = ".personal.sock.stale-*"
+        else:
+            try:
+                state = probe_loopback(LOOPBACK_FILE)
+            except OSError as exc:
+                raise Problem(str(exc)) from exc
+            stale_hint = f"{LOOPBACK_FILE}.stale-*"
         if state == "active":
             raise Problem("本目录已有登录进程。请使用原连接，或在原窗口按 Ctrl+C 正常退出。")
         if state == "recovered":
-            print("上次退出残留的连接文件已移至本目录的 .personal.sock.stale-*。")
+            print(f"上次退出残留的连接文件已移至本目录的 {stale_hint}。")
         yield
 
 
 @contextmanager
 def bridge(queries):
+    if preferred_transport() != "unix":
+        def clean_previews(logout=False):
+            if queries and queries.files:
+                try:
+                    queries.files.cleanup(logout=logout)
+                except (OSError, Problem):
+                    print("临时预览清理失败，请检查 private/previews 目录。", file=sys.stderr)
+
+        with loopback_bridge(
+            lambda req: _dispatch_request(queries, req),
+            token_file=LOOPBACK_FILE,
+            on_cleanup=clean_previews,
+        ) as server:
+            server.queries = queries
+            yield server
+        return
+
     with Local(SOCK, Handler) as server:
         marker = Path(SOCK).lstat()
         server.queries = queries

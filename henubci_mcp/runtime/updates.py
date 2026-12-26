@@ -168,7 +168,7 @@ def allowed(name, *, legacy=False):
     if re.fullmatch(
         r"[\w-]+\.(py|swift|command)|README\.md|pyproject\.toml|uv\.lock|\.gitignore"
         r"|launchers/(?:README\.md|(?:demo/)?[\w-]+\.command)"
-        r"|(?:henubci_mcp(?:/(?:tasks|schedule|runtime|attachments|ui))?|tools|tests|examples)/[a-zA-Z0-9_]+\.py"
+        r"|(?:henubci_mcp(?:/(?:tasks|schedule|runtime|attachments|ui|queries))?|tools|tests|examples)/[a-zA-Z0-9_]+\.py"
         r"|macos/vision\.swift|docs/(?:[a-z0-9-]+/)?[a-zA-Z0-9_-]+\.md", name
     ):
         return True
