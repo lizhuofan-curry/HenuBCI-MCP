@@ -244,11 +244,14 @@ def parse(argv):
             group = p.add_mutually_exclusive_group()
             group.add_argument("--week", type=int)
             group.add_argument("--day")
+        if cmd == "metrics":
+            p.add_argument("--top", type=int, default=15, help="高频工具数量上限，默认 15")
+            p.add_argument("--db", help="指定本地统计 SQLite 文件路径")
     args = vars(parser.parse_args(argv))
     cmd = args.pop("command")
     if not args["demo"]:
         args.pop("demo")
-    elif cmd not in ("catalog", "config") and (COMMANDS.get(cmd) not in TOOLS or COMMANDS.get(cmd) in LOCAL_EFFECTS):
+    elif cmd not in ("catalog", "config", "metrics") and (COMMANDS.get(cmd) not in TOOLS or COMMANDS.get(cmd) in LOCAL_EFFECTS):
         parser.error("演示只支持无本机副作用的查询，不能登录、配对或办理业务。")
     if "assignment" in args:
         clear = args.pop("clear_assignments")
@@ -311,6 +314,14 @@ def main(argv):
     demo = args.pop("demo", False)
     if cmd in ("config", "catalog"):
         local_info(cmd, args, demo)
+        return 0
+    if cmd == "metrics":
+        from henubci_mcp.runtime.tool_metrics import format_usage_report, usage_report
+        report = usage_report(db_path=args.get("db"), top_n=args["top"])
+        if args["json"]:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        else:
+            print(format_usage_report(report))
         return 0
     if cmd == "login":
         prepare_terminal()

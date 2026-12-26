@@ -3,7 +3,7 @@
   "name": "io.github.lizhuofan-curry/henubci-mcp",
   "title": "HenuBCI MCP",
   "description": "HenuBCI schedules and task previews. Offline demo by default, OAuth connection optional.",
-  "version": "0.13.0.dev6",
+  "version": "0.13.0",
   "repository": {
     "url": "https://github.com/lizhuofan-curry/HenuBCI-MCP",
     "source": "github"
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "henubci-mcp",
-      "version": "0.13.0.dev6",
+      "version": "0.13.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

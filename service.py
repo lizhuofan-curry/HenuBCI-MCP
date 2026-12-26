@@ -35,7 +35,7 @@ from henubci_mcp.queries import (
 )
 from henubci_mcp.tasks.operations import TASK_TOOLS, dispatch_action
 
-VERSION = "0.13.0.dev6"
+VERSION = "0.13.0"
 
 
 def connection(state, message):
