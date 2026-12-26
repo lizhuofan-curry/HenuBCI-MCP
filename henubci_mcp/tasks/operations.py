@@ -26,6 +26,13 @@ ChatDecision = Literal["accept", "decline", "cancel"]
 TASK_TOOLS = {}
 
 
+def _resolve_deadline(value):
+    try:
+        return deadline_at(value)
+    except (ValueError, OverflowError):
+        raise Problem("未生成草稿。请说明截止日期和具体时刻，例如下周五下午五点。") from None
+
+
 class Assignment(BaseModel):
     model_config = ConfigDict(extra="forbid")
     member_id: ID
@@ -343,7 +350,7 @@ class Actions:
         if isinstance(resolved, dict):
             return resolved
         member_ids, group_ids = resolved
-        deadline = deadline_at(deadline)
+        deadline = _resolve_deadline(deadline)
         task = dict(
             title=title,
             description=description,
@@ -434,7 +441,7 @@ class Actions:
         request_id: Key | None = None,
     ) -> dict:
         """仅发布者可预览重开已撤销或已完成的任务。先查 canReopen。截止支持明天下午五点或带时区的 ISO 时间，无截止传 null。仅公告可显式恢复领取。原轮历史保留，新一轮需重新提交验收。"""
-        deadline = deadline_at(deadline)
+        deadline = _resolve_deadline(deadline)
         actions = send(self, "actions", taskId=task_id)
         if "canReopen" not in actions:
             raise Problem("此站点尚未支持 MCP 重开，请使用网站任务详情。")
@@ -472,7 +479,7 @@ class Actions:
         self, task_id: ID, deadline: str | None, request_id: Key | None = None
     ) -> dict:
         """预览修改截止时间。使用北京时间如明天下午五点或带时区的 ISO 时间，明确取消截止时传 null。"""
-        deadline = deadline_at(deadline)
+        deadline = _resolve_deadline(deadline)
         return prepare(
             self, request_id, action="deadline", taskId=task_id, deadline=deadline
         )

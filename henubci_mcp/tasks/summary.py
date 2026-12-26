@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 import re
+from collections import Counter
 
 LABELS = {
     "scheduleImport": "覆盖本人当学期课表并生成历史版本",
@@ -73,11 +74,21 @@ def _details(preview, *, direct=False):
     decision = {"approve": "通过", "return": "退回"}.get(preview.get("decision"))
     if decision:
         yield "🔎 拟" + decision
+    labels = {}
     members = target.get("members", preview.get("members"))
     if isinstance(members, list):
         selected = members if direct else members[:5]
-        names = [(_text(m.get("name"), 120) + f"（#{m['id']}）" if direct and "id" in m
-                  else _text(m.get("name"), 30)) for m in selected if isinstance(m, dict)]
+        counts = Counter(_text(m.get("name")) for m in selected if isinstance(m, dict))
+        names = []
+        for m in selected:
+            if not isinstance(m, dict):
+                continue
+            name = _text(m.get("name"), 120 if direct else 30)
+            if direct and "id" in m:
+                if not name or counts[name] > 1:
+                    name += f"（#{m['id']}）"
+                labels[m["id"]] = name
+            names.append(name)
         shown = "、".join(filter(None, names))
         yield f"👥 涉及 {len(members)} 人" + (" · " + shown if shown else "") + ("等" if not direct and len(members) > 5 and shown else "")
     if direct:
@@ -89,7 +100,8 @@ def _details(preview, *, direct=False):
         if target.get("capacity") is not None:
             yield f"人数上限 {target['capacity']}"
         for item in target.get("personalAssignments") or []:
-            yield f"分工 #{item['studentId']} · " + _text(item["description"], 20000)
+            member = labels.get(item["studentId"], f"#{item['studentId']}")
+            yield f"分工 {member} · " + _text(item["description"], 20000)
         for item in preview.get("files") or []:
             yield "📎 " + _text(item["name"], 512) + f"（{item['size']} 字节）"
     counts = []
@@ -125,7 +137,7 @@ def pending_summary(data):
         if not preview:
             return "\n".join(lines)
         lines.append("🔑 对话授权到期 " + _time(data.get("chatExpiresAt")))
-        lines.append("请回复 ✅ 确认（立即发布）、❌ 拒绝（作废）或 ⏸️ 暂缓。")
+        lines.append("\n请单独回复一项\n✅ 确认（立即发布）\n❌ 拒绝（作废）\n⏸️ 暂缓（保留至到期）")
         return "\n".join(lines)
     lines.append("请在确认页核对全文后选择 ✅ 确认执行或 ❌ 拒绝。⏸️ 暂不处理会保留草稿至到期。")
     return "\n".join(lines)

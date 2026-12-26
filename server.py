@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import socket
 import sys
-from mcp.server.fastmcp import FastMCP
+from henubci_mcp.tasks.presentation import ConversationServer
 from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
 if __package__ == "henubci_mcp":
     from ._service import Queries, TOOLS, dispatch, connection, diagnostics, VERSION
@@ -111,7 +111,7 @@ def _call_bridge(name, args, *, chat_client=None):
 def make_server(demo=False, tasks=False, profile=None, dynamic=False):
     if dynamic and profile is not None:
         raise ValueError("动态发现与固定分组不能同时开启。")
-    factory = FastMCP
+    factory = ConversationServer
     discovery_instructions = ""
     if dynamic:
         from henubci_mcp.runtime.discovery import DiscoveryServer, INSTRUCTIONS
@@ -128,11 +128,13 @@ def make_server(demo=False, tasks=False, profile=None, dynamic=False):
         "delivery": "交付场景用于已有任务的提交与验收，先查本人权限和任务动作。",
     }
     chat_client = uuid4().hex if profile == "chat" and tasks else None
-    instructions = (
-        "HenuBCI 快速说明：可查今日课表、共同空闲、任务进度、提交和验收记录；"
-        "用户明确要求时可准备草稿。回答先给结论，再列 3–7 条要点，最后说明来源、时间范围和缺口。"
-        "当前服务若标为模拟数据，只能报告模拟结果。远程 OAuth 连接无需安装本地程序。"
-    ) + discovery_instructions
+    from henubci_mcp.guides import instructions as intro, register_guides
+    advertised = (set(TOOLS) | (set(TASK_TOOLS) if tasks else set())) if visible is None else visible
+    if dynamic:
+        advertised = {"get_my_dashboard"}
+    mode_options = dict(previews=any(n.startswith("prepare_") for n in advertised),
+                        demo=demo, dynamic=dynamic)
+    instructions = intro(advertised, **mode_options) + discovery_instructions
     if tasks:
         instructions += ("仅在用户明确要求时生成草稿。先检查权限，组合操作逐项展示，整组一次确认。"
                          "直接展示 chatConfirmation 对话摘要，不展示卡片。禁止代开网页、代答、自动填表、索要凭据或转述配对码。"
@@ -156,10 +158,9 @@ def make_server(demo=False, tasks=False, profile=None, dynamic=False):
         log_level="ERROR",
         instructions=instructions,
     )
-    from henubci_mcp.guides import register_guides
     # A dynamic client may cache prompts after a group switch. Advertise only
     # prompts whose tools are guaranteed to stay available for the session.
-    register_guides(mcp, set() if dynamic else visible)
+    register_guides(mcp, advertised, **mode_options)
     if demo:
         if __package__ == "henubci_mcp":
             from ._demo import fixture

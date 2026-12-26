@@ -1,4 +1,4 @@
 interface:
   display_name: "HenuBCI 协作助手"
-  short_description: "查询组会净空闲，核对任务交付，追溯实验依据并草拟周月报"
-  default_prompt: "使用 $henubci 查询我的组会候选时段，标明净空闲与实际跨度。"
+  short_description: "查课表和待办、找组会时间、核对提交进度，在对话中直接看结果"
+  default_prompt: "使用 $henubci 查一下今天有哪些课，按时间列出课程和教室。"

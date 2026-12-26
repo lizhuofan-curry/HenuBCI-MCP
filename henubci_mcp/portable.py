@@ -112,7 +112,6 @@ def proxy(remote, tools, *, cards=False):
     if cards:
         instructions += ("本人明确要求时，可通过同名通道的独立卡片服务核对布置、分工、提交和验收。"
                          "先查配对状态，禁止代答或自动重试。取消保留原操作，用原编号查回执。")
-    server = Server("henubci", instructions=instructions)
     from .remote_catalog import SUPPORTED as supported
     tools = [t for t in tools if t.name in supported]
     allowed = {t.name for t in tools}
@@ -120,9 +119,12 @@ def proxy(remote, tools, *, cards=False):
     # Use the gateway's bundled guide definitions for the authorized tool set.
     # Never expose caller-controlled resource URIs or fetch arbitrary links.
     from mcp.server.fastmcp import FastMCP
-    from .guides import register_guides
+    from .guides import instructions as intro, register_guides
+    previews = any(name.startswith("prepare_") for name in allowed)
+    server = Server("henubci", instructions=intro(allowed, remote=True, previews=previews)
+                    + (instructions if previews else ""))
     guides = FastMCP("henubci-guides")
-    register_guides(guides, allowed, remote=True)
+    register_guides(guides, allowed, remote=True, previews=previews)
     server.list_prompts()(guides.list_prompts)
     server.get_prompt()(guides.get_prompt)
     server.list_resources()(guides.list_resources)

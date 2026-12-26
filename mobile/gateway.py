@@ -61,13 +61,16 @@ def duration(form, default="480"):
 
 class MultiProvider(Provider):
     prefix = AUTH
-    scopes = ALL
+    scopes = WORKSPACE
 
     def __init__(self, origin):
         super().__init__(origin)
         self.resource = origin + RESOURCE
         self.clients = {}
         self.temporary = {}
+        self.choices = {k: v for k, v in CHOICES.items()
+                        if set(v.split()) <= set(self.scopes.split())}
+        self.registrations = []
         # HTTPS redirects must be configured by the operator, never downloaded.
         for key, value in json.loads(os.getenv("HENUBCI_PUBLIC_CLIENTS", "{}")).items():
             if (not re.fullmatch(r"[a-zA-Z0-9_-]{2,64}", key)
@@ -91,7 +94,7 @@ class MultiProvider(Provider):
         issuer = self.origin + AUTH
         if path == PRM + RESOURCE:
             return dict(resource=self.resource, authorization_servers=[issuer],
-                        scopes_supported=ALL.split(), bearer_methods_supported=["header"])
+                        scopes_supported=self.scopes.split(), bearer_methods_supported=["header"])
         if path == AS + AUTH:
             return dict(issuer=issuer, authorization_endpoint=issuer + "/authorize",
                         token_endpoint=issuer + "/token", revocation_endpoint=issuer + "/revoke",
@@ -100,7 +103,7 @@ class MultiProvider(Provider):
                         grant_types_supported=["authorization_code", "refresh_token"],
                         token_endpoint_auth_methods_supported=["none"],
                         revocation_endpoint_auth_methods_supported=["none"],
-                        scopes_supported=ALL.split())
+                        scopes_supported=self.scopes.split())
 
     async def register(self, req):
         if (req.headers.get("content-type", "").split(";")[0] != "application/json"
@@ -126,8 +129,11 @@ class MultiProvider(Provider):
                 return error("invalid_redirect_uri")
         except ValueError:
             return error("invalid_redirect_uri")
-        if len(self.temporary) >= 512:
+        now = time.monotonic()
+        self.registrations = [t for t in self.registrations if now - t < 60]
+        if len(self.temporary) >= 512 or len(self.registrations) >= 60:
             return error("temporarily_unavailable", 429)
+        self.registrations.append(now)
         cid = "native-" + random_key()
         self.clients[cid] = urls[0]
         self.temporary[cid] = time.time() + TTL + 900
@@ -139,7 +145,7 @@ class MultiProvider(Provider):
             return OAuthClientInformationFull(
                 client_id=client_id, redirect_uris=[self.clients[client_id]],
                 token_endpoint_auth_method="none", grant_types=["authorization_code", "refresh_token"],
-                response_types=["code"], scope=ALL)
+                response_types=["code"], scope=self.scopes)
 
     def start(self, req):
         q = req.query_params
@@ -152,7 +158,7 @@ class MultiProvider(Provider):
                 or not re.fullmatch(r"[!-~]{1,1024}", q.get("state", ""))):
             return error()
         scopes = set(q.get("scope", READ).split())
-        if READ not in scopes or not scopes <= set(ALL.split()):
+        if READ not in scopes or not scopes <= set(self.scopes.split()):
             return error("invalid_scope")
         if len(self.flows) >= 512:
             return error("temporarily_unavailable", 429)
@@ -188,7 +194,7 @@ class MultiProvider(Provider):
     def new_pat(self, form, member, cookie):
         lifetime = duration(form, "")
         level = form.get("level")
-        if (level not in CHOICES or not lifetime or set(form) != {"csrf", "level", "minutes", "create_pat"}
+        if (level not in self.choices or not lifetime or set(form) != {"csrf", "level", "minutes", "create_pat"}
                 or form["create_pat"] != "yes"):
             return error()
         if (len(self.grants) + len(self.codes) >= 256
@@ -236,10 +242,10 @@ class MultiProvider(Provider):
                     rows.append(f"<p>{label} · {permission}<br>{escape(self.clients.get(cid, '个人访问令牌'))}</p>"
                                 f"<small>授权最晚至 {until:%m-%d %H:%M} 北京时间</small>" + hidden +
                                 f'<button name="revoke" value="{escape(cid)}">撤销这个连接</button></form>')
-                options = "".join(f'<option value="{k}">{LABELS[v]}</option>' for k, v in CHOICES.items())
+                options = "".join(f'<option value="{k}">{LABELS[v]}</option>' for k, v in self.choices.items())
                 personal = ("<h2>兼容不支持 OAuth 的客户端</h2><p>每人最多 5 个令牌。退出网站或服务重启即失效。"
                             "基础查询包含今日课程与任务摘要。业务查询还包含成员、小组、课表、成果、附件清单、个人记录和消息。"
-                            "草稿需本人独立确认，令牌没有执行权限。</p>" + hidden +
+                            "令牌没有执行权限。</p>" + hidden +
                             f'<label>权限<select name="level">{options}</select></label><br>' + DURATION +
                             '<button name="create_pat" value="yes">创建个人访问令牌</button></form>')
                 return view("我的 AI 授权", intro + ("".join(rows) or "暂无有效连接") +
@@ -284,7 +290,7 @@ class MultiProvider(Provider):
         choice = form.get("choice")
         if (self.flows.pop(nonce, None) != flow or expires <= time.time()
                 or client not in self.clients
-                or (choice != "deny" and (choice not in CHOICES or not set(CHOICES[choice].split()) <= set(scopes)))):
+                or (choice != "deny" and (choice not in self.choices or not set(CHOICES[choice].split()) <= set(scopes)))):
             return error()
         target = self.clients[client]
         result = {"state": state}
@@ -302,7 +308,7 @@ class MultiProvider(Provider):
             scope = CHOICES[choice]
             grant = Grant(member, cookie, client, int(time.time()) + lifetime, scope=scope)
             if client in self.temporary:
-                self.temporary[client] = grant.until + 120
+                self.temporary[client] = max(self.temporary[client], grant.until + 120)
             code = random_key()
             item = AuthorizationCode(code=code, scopes=scope.split(), expires_at=time.time() + 90,
                                      client_id=client, code_challenge=challenge, redirect_uri=target,
@@ -314,5 +320,11 @@ class MultiProvider(Provider):
         return out
 
 
+class DraftProvider(MultiProvider):
+    """Explicit opt-in, never enables direct execution."""
+    scopes = ALL
+
+
 def factory():
-    return create(os.environ["PUBLIC_HOST"], provider=MultiProvider)
+    provider = DraftProvider if os.getenv("MCP_GATEWAY_DRAFTS") == "1" else MultiProvider
+    return create(os.environ["PUBLIC_HOST"], provider=provider)

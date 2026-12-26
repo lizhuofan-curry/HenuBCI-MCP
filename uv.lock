@@ -251,7 +251,7 @@ wheels = [
 
 [[package]]
 name = "henubci-mcp"
-version = "0.13.0.dev4"
+version = "0.13.0.dev6"
 source = { editable = "." }
 dependencies = [
     { name = "defusedxml" },

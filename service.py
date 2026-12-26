@@ -10,7 +10,7 @@ from difflib import unified_diff
 from henubci_mcp.attachments.document_reader import read_document, ocr_engine
 from henubci_mcp.attachments import attachment_index
 from henubci_mcp.tasks import workflows
-from henubci_mcp.tasks.language import Day, Names, candidates, attendees
+from henubci_mcp.tasks.language import Day, Section, Names, candidates, attendees
 from henubci_mcp.schedule import activity
 from henubci_mcp.schedule import planning
 from henubci_mcp.tasks.operations import TASK_TOOLS, dispatch_action
@@ -24,9 +24,8 @@ FileId = Annotated[str,Field(
 ID = Annotated[int, Field(gt=0, le=9007199254740991)]
 Clock = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 TaskBatch = Annotated[list[ID], Field(min_length=1,max_length=3)]
-Section = Literal["todo", "due", "review"]
 TOOLS = {}
-VERSION = "0.13.0.dev4"
+VERSION = "0.13.0.dev6"
 TextQuery = Annotated[str,Field(min_length=1,max_length=100)]
 DocLimit = Annotated[int,Field(ge=1,le=20)]
 DocOffset = Annotated[int,Field(ge=0,le=10485760)]

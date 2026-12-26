@@ -19,7 +19,7 @@ from mcp.shared.memory import create_connected_server_and_client_session
 from . import test_claude
 from .app import SESSION
 from .claude import create
-from .gateway import AUTH, RESOURCE, MultiProvider, BOTH, READ, ALL, WORKSPACE
+from .gateway import AUTH, RESOURCE, MultiProvider, DraftProvider, BOTH, READ, ALL, WORKSPACE
 
 ORIGIN = test_claude.ORIGIN
 URL = ORIGIN + RESOURCE
@@ -31,7 +31,7 @@ class Gateway(unittest.TestCase):
     def setUp(self):
         self.calls = []
         self.active = True
-        self.app = create("lab.test", httpx.MockTransport(self.site), provider=MultiProvider)
+        self.app = create("lab.test", httpx.MockTransport(self.site), provider=DraftProvider)
         self.c = self.enterContext(TestClient(self.app, base_url=ORIGIN))
 
     def site(self, req):
@@ -86,6 +86,66 @@ class Gateway(unittest.TestCase):
             payload.update(method="tools/call", params=dict(name=name, arguments=args))
         return self.c.post(RESOURCE, json=payload, headers={
             "authorization": "Bearer " + token["access_token"], "accept": "application/json, text/event-stream"})
+
+    def test_read_only_profile_limits_discovery_consent_and_pat(self):
+        app = create("lab.test", httpx.MockTransport(self.site), provider=MultiProvider)
+        with TestClient(app, base_url=ORIGIN) as client, patch.object(self, "c", client):
+            for path in ("/.well-known/oauth-protected-resource" + RESOURCE,
+                         "/.well-known/oauth-authorization-server" + AUTH):
+                self.assertEqual(client.get(path).json()["scopes_supported"], WORKSPACE.split())
+            self.assertNotIn("prepare", client.get(RESOURCE).headers["www-authenticate"])
+            registration = self.register().json()
+            self.assertEqual(registration["scope"], WORKSPACE)
+            query = dict(client_id=registration["client_id"], redirect_uri=TARGET,
+                         response_type="code", resource=URL, state="example", scope=ALL,
+                         code_challenge_method="S256", code_challenge="a" * 43)
+            denied = client.get(AUTH + "/authorize", params=query)
+            self.assertEqual(denied.json()["error"], "invalid_scope")
+            self.issue("full", WORKSPACE)
+            for choice, count in [("read", 2), ("workspace", 32)]:
+                _, token = self.issue(choice, WORKSPACE)
+                listing = self.rpc(token).json()["result"]["tools"]
+                self.assertEqual(len(listing), count)
+                self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in listing))
+                self.assertTrue(self.rpc(token, "prepare_task").json()["result"]["isError"])
+            client.cookies.set(SESSION, "fixture")
+            page = client.get(AUTH + "/manage")
+            self.assertNotIn('value="draft"', page.text)
+            self.assertNotIn('value="full"', page.text)
+            csrf = re.search('name="csrf" value="([^"]+)', page.text)[1]
+            res = client.post(AUTH + "/manage", headers=BROWSER,
+                              data=dict(csrf=csrf, level="full", minutes="60", create_pat="yes"))
+            self.assertEqual(res.status_code, 400)
+            self.assertNotIn("/api/mcp/tasks", self.calls)
+
+    def test_revoke_during_read_does_not_disclose_response(self):
+        class Captured(MultiProvider):
+            def __init__(provider, origin):
+                super().__init__(origin)
+                self.provider = provider
+
+        def upstream(req):
+            response = self.site(req)
+            if req.url.params.get("section") == "courses":
+                self.provider.grants.clear()
+            return response
+
+        app = create("lab.test", httpx.MockTransport(upstream), provider=Captured)
+        with TestClient(app, base_url=ORIGIN) as client, patch.object(self, "c", client):
+            _, token = self.issue("read", WORKSPACE)
+            response = self.rpc(token, "get_today_courses")
+            self.assertTrue(response.json()["result"]["isError"])
+            self.assertNotIn("模拟课", response.text)
+            self.assertEqual(self.rpc(token).status_code, 401)
+
+    def test_registration_budget_recovers(self):
+        import time
+        start = time.monotonic()
+        for _ in range(60):
+            self.assertEqual(self.register().status_code, 201)
+        self.assertEqual(self.register().status_code, 429)
+        with patch("mobile.gateway.time.monotonic", return_value=start + 65):
+            self.assertEqual(self.register().status_code, 201)
 
     def test_extended_scopes_are_not_inherited(self):
         from henubci_mcp.remote_catalog import SUPPORTED, QUERIES, BASIC
@@ -225,6 +285,25 @@ class Gateway(unittest.TestCase):
             self.assertNotIn("memberId", reply)
             self.assertEqual(set(paths), {"/api/my/workbench"})
 
+    def test_workspace_queries_do_not_promise_writes(self):
+        _, token = self.issue("workspace", WORKSPACE)
+        def fixture(req):
+            data = {"memberId": 1, "todo": 0, "canCreate": True, "canUpload": True,
+                    "taskId": 1, "roundId": 1, "revision": 1, "round": 1,
+                    "status": "active", "delivery": "individual", "pending": [],
+                    "rosterCurrent": True, "canSubmit": True}
+            return httpx.Response(200, json={"data": data})
+        with patch.object(httpx.MockTransport, "handle_async_request", new=self.mock_backend(fixture)):
+            for name in ("get_my_permissions", "get_task_actions", "get_delivery_plan"):
+                args = {} if name == "get_my_permissions" else {"task_id": 1}
+                info = self.rpc(token, name, **args).json()["result"]["structuredContent"]
+                self.assertIs(info["canPrepare"], False)
+                if name == "get_my_permissions":
+                    self.assertFalse(info["canCreate"] or info["canUpload"])
+                if name == "get_delivery_plan":
+                    self.assertTrue(info["suggestions"])
+                    self.assertNotIn("tool", info["suggestions"][0])
+
     def test_client_bound_operation_and_retry(self):
         import json
         _, a = self.issue("full", ALL)
@@ -315,7 +394,7 @@ class Gateway(unittest.TestCase):
     def test_pinned_https_and_revoke_all(self):
         import os
         with patch.dict(os.environ, {"HENUBCI_PUBLIC_CLIENTS": '{"lab":"https://client.test/callback"}'}):
-            with TestClient(create("lab.test", httpx.MockTransport(self.site), provider=MultiProvider),
+            with TestClient(create("lab.test", httpx.MockTransport(self.site), provider=DraftProvider),
                             base_url=ORIGIN) as client, patch.object(self, "c", client):
                 _, first = self.issue(pinned="lab", target="https://client.test/callback")
                 _, second = self.issue("draft")
