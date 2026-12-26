@@ -1,4 +1,5 @@
 """Bounded queries facade. Only the interactive helper holds an authenticated client."""
+import re
 from typing import Annotated
 
 import httpx
@@ -36,6 +37,37 @@ from henubci_mcp.queries import (
 from henubci_mcp.tasks.operations import TASK_TOOLS, dispatch_action
 
 VERSION = "0.13.0"
+EXPECTED_MCP_CONTRACT_VERSION = "1.0"
+EXPECTED_MCP_CONTRACT_MAJOR = int(EXPECTED_MCP_CONTRACT_VERSION.split(".", 1)[0])
+_CONTRACT_VERSION_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$")
+
+
+def validate_contract_version(server_version) -> str | None:
+    """校验服务端 MCP 契约主版本；未提供或主版本匹配返回 None，否则返回中文升级建议。"""
+    if server_version is None:
+        return None
+    if not isinstance(server_version, str):
+        return (
+            f"服务端返回的 MCP 契约版本格式异常（{server_version!r}），"
+            f"当前客户端期望主版本 v{EXPECTED_MCP_CONTRACT_MAJOR}.x（{EXPECTED_MCP_CONTRACT_VERSION}），"
+            "请升级 HenuBCI-MCP 或核对站点版本。"
+        )
+    cleaned = server_version.strip()
+    match = _CONTRACT_VERSION_RE.fullmatch(cleaned)
+    if not match:
+        return (
+            f"服务端返回的 MCP 契约版本格式异常（{server_version!r}），"
+            f"当前客户端期望主版本 v{EXPECTED_MCP_CONTRACT_MAJOR}.x（{EXPECTED_MCP_CONTRACT_VERSION}），"
+            "请升级 HenuBCI-MCP 或核对站点版本。"
+        )
+    major = int(match.group(1))
+    if major != EXPECTED_MCP_CONTRACT_MAJOR:
+        return (
+            f"服务端 MCP 契约版本为 {cleaned}，与当前客户端期望主版本 "
+            f"v{EXPECTED_MCP_CONTRACT_MAJOR}.x（{EXPECTED_MCP_CONTRACT_VERSION}）不兼容，"
+            "请升级 HenuBCI-MCP 或核对站点版本。"
+        )
+    return None
 
 
 def connection(state, message):
@@ -52,6 +84,7 @@ class Queries(ScheduleMixin, TasksMixin, AttachmentsMixin, BriefingMixin):
         self.client, self.me, self.name = client, int(me), name
         self.work_seen = {}
         self.files = LocalFiles(root, client.base_url, me) if root else None
+        self.server_contract_version = None
 
     def _authorize(self, response):
         if response.status_code in (401, 403):
@@ -89,7 +122,10 @@ class Queries(ScheduleMixin, TasksMixin, AttachmentsMixin, BriefingMixin):
             raise Problem("当前后端未提供此只读接口，未调用旧接口。")
         if r.status_code != 200:
             raise Problem(f"查询失败 HTTP {r.status_code}，请检查参数或稍后重试。")
-        return r.json()["data"]
+        data = r.json()["data"]
+        if isinstance(data, dict) and "mcpContractVersion" in data:
+            self.server_contract_version = data["mcpContractVersion"]
+        return data
 
     @tool
     def get_connection_status(self) -> dict:
@@ -113,11 +149,15 @@ class Queries(ScheduleMixin, TasksMixin, AttachmentsMixin, BriefingMixin):
         delegated = enabled and chat_active(self)
         if delegated:
             message = "已登录。本机 chat 配置可在授权期内直接发布本连接新建的任务和公告。"
-        return {
+        result = {
             **connection("connected", message),
             "taskProposals": enabled,
             "chatDelegated": delegated,
         }
+        server_contract = getattr(self, "server_contract_version", None)
+        if server_contract is not None:
+            result["mcpContractVersion"] = server_contract
+        return result
 
     @tool
     def get_current_user(self) -> dict:
@@ -134,7 +174,7 @@ class Queries(ScheduleMixin, TasksMixin, AttachmentsMixin, BriefingMixin):
         return diagnostics(self.get_connection_status(), client_tool_count)
 
 
-def diagnostics(status, count=None, proposals=False, profile=None):
+def diagnostics(status, count=None, proposals=False, profile=None, contract_version=None):
     from henubci_mcp.runtime.catalog import selected
 
     visible = selected(profile, proposals)
@@ -152,9 +192,17 @@ def diagnostics(status, count=None, proposals=False, profile=None):
         tips.append("客户端工具数与本机不同，请重连 HenuBCI MCP 或刷新工具列表。")
     if not status.get("connected"):
         tips.append(status.get("message", "请检查个人登录窗口。"))
+    server_contract = (
+        contract_version if contract_version is not None else status.get("mcpContractVersion")
+    )
+    contract_tip = validate_contract_version(server_contract)
+    if contract_tip:
+        tips.append(contract_tip)
     return {
         "profile": profile or ("tasks" if proposals else "basic"),
         "serverVersion": VERSION,
+        "expectedContractVersion": EXPECTED_MCP_CONTRACT_VERSION,
+        "serverContractVersion": server_contract,
         "bridge": status,
         "registeredTools": total,
         "clientToolCount": count,
