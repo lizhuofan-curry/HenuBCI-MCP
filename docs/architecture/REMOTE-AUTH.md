@@ -1,5 +1,7 @@
 # HenuBCI 远程 MCP 成员授权设计
 
+> [首页](../../README.md) / [文档总索引](../README.md)
+
 手机浏览器使用[同站只读 MCP](../../mobile/README.md)，登录由现有网站负责。[Claude 专用 OAuth 接入](../../mobile/CLAUDE.md) 使用独立的 `/ai/mcp`，支持本人查询和受限预览。下面保留早期通用客户端原型与长期设计。请勿把网站 Cookie 复制给第三方客户端。
 
 **通用实验客户端已实现进程内只读原型，未接入正式身份系统，未开放端口。** [模拟授权服务与资源端](../../examples/remote_lab.py) 由 [协议回归](../../tests/test_remote_lab.py) 通过 HTTPX ASGI 调用。执行 `.venv/bin/python -B -m unittest tests.test_remote_lab` 即可复测。

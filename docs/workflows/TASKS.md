@@ -1,5 +1,7 @@
 # 任务操作与本人确认
 
+> [首页](../../README.md) / [文档总索引](../README.md)
+
 [三端对话摘要配置](../clients/CLIENTS.md) · 查询、草稿和回执共用同一个登录窗口。
 
 [个人业务、组合预览及简化确认](BUSINESS.md)
@@ -9,7 +11,7 @@
 ### 如何接入
 
 1. 在项目目录执行 `chmod 700 .` 和 `uv sync --locked`。请站点维护者应用配套迁移 `0017_mcp_operations.sql` 并启用 `MCP_TASK_WRITES=1`，配置可信的 HTTPS 站点地址和独立认证密钥。仅在受信任的本机账户和允许分享业务数据的客户端使用。
-2. 在终端运行 `./控制中心.command`，选 `1`，核对站点及授权后本人登录。也可以单独运行 `./henubci.command login`。两种方式只选一种，保持该终端开启。统一登录会同时开放查询和任务摘要权限。
+2. 在终端运行 `./launchers/控制中心.command`，选 `1`，核对站点及授权后本人登录。也可以单独运行 `./launchers/henubci.command login`。两种方式只选一种，保持该终端开启。统一登录会同时开放查询和任务摘要权限。
 3. AI 客户端选择同一目录的 Python 和 `server.py`，任务工具集仍可用 `--tasks` 选择。这个参数只决定客户端加载哪些工具，不会再次登录。Codex 示例见下方，替换绝对路径并重连。先用 `diagnose_connection` 检查版本、工具数与 `bridge.taskProposals`，再用 `get_my_permissions` 检查站点。终端可单独使用。
 
 ```toml
@@ -34,22 +36,22 @@ args = ["/absolute/path/HenuBCI-MCP-v0.13.0.dev4/server.py", "--tasks", "--profi
 | 重开已完成或已撤销的任务 | `prepare_reopen_task` | `reopen` |
 | 核对预览、查询回执 | `get_operation_preview`、`get_operation_status` | `preview`、`result` |
 
-终端菜单按 `t`，输入下面命令时去掉 `./henubci.command` 前缀。也可在同目录另一个终端运行。编号均为虚构示例，各行按角色和当前状态单独使用。避免在会保留历史的 shell 中输入敏感正文，菜单输入不会交给 shell 执行。
+终端菜单按 `t`，输入下面命令时去掉 `./launchers/henubci.command` 前缀。也可在同目录另一个终端运行。编号均为虚构示例，各行按角色和当前状态单独使用。避免在会保留历史的 shell 中输入敏感正文，菜单输入不会交给 shell 执行。
 
 ```sh
-./henubci.command status
-./henubci.command permissions
-./henubci.command members 示例
-./henubci.command create --title "整理记录" --description "请提交核对结果" --deadline "明天 18:00" --members 2 3 --assignment "2=整理" --assignment "3=复核"
-./henubci.command actions 7
-./henubci.command assign 7 --members 2 3 --groups --assignment "2=整理" --assignment "3=复核"
-./henubci.command upload
-./henubci.command submit 7 --body "已核对" --file-id "$FILE_ID"
-./henubci.command review 7 31 return --reason "请补充核对过程"
-./henubci.command review 7 32 approve
-./henubci.command complete 7
-./henubci.command preview "$OPERATION_ID"
-./henubci.command result "$OPERATION_ID" --json
+./launchers/henubci.command status
+./launchers/henubci.command permissions
+./launchers/henubci.command members 示例
+./launchers/henubci.command create --title "整理记录" --description "请提交核对结果" --deadline "明天 18:00" --members 2 3 --assignment "2=整理" --assignment "3=复核"
+./launchers/henubci.command actions 7
+./launchers/henubci.command assign 7 --members 2 3 --groups --assignment "2=整理" --assignment "3=复核"
+./launchers/henubci.command upload
+./launchers/henubci.command submit 7 --body "已核对" --file-id "$FILE_ID"
+./launchers/henubci.command review 7 31 return --reason "请补充核对过程"
+./launchers/henubci.command review 7 32 approve
+./launchers/henubci.command complete 7
+./launchers/henubci.command preview "$OPERATION_ID"
+./launchers/henubci.command result "$OPERATION_ID" --json
 ```
 
 - 成员用内部编号。调人前先查 `actions`，`assign` 会**完整替换**直接成员与小组。空 `--groups` 会取消所有小组。省略分工会沿用保留的直接成员分工，提供分工时请列全，可用 `--clear-assignments` 明确清空分工。截止时间默认北京时间，MCP 参数须含时区。
@@ -67,10 +69,10 @@ args = ["/absolute/path/HenuBCI-MCP-v0.13.0.dev4/server.py", "--tasks", "--profi
 向 AI 说明任务编号、截止时间和公告是否恢复领取。例如「请预览重开我发布的任务 #7，新一轮无截止时间，不开放领取，列出名单变化和预计通知人数。」对应工具参数为 `{"task_id":7,"deadline":null,"claims_open":false}`。有截止时间时，传入带时区的 ISO 时间。
 
 ```sh
-./henubci.command actions 7
-./henubci.command reopen 7 --no-deadline
+./launchers/henubci.command actions 7
+./launchers/henubci.command reopen 7 --no-deadline
 # 或为公告指定新截止时间并恢复领取
-./henubci.command reopen 7 --deadline "明天 18:00" --claims-open
+./launchers/henubci.command reopen 7 --deadline "明天 18:00" --claims-open
 ```
 
 后两条命令二选一。终端按北京时间解析未指定时区的时间。公告默认不开放新领取。指定任务根据当前小组成员更新名单。确认前核对新旧轮次、人员增减、个人分工、截止时间及预计通知人数。名单或状态已变化时重新预览。确认后用 `result` 查到 `done`，再核对新轮次。
@@ -120,7 +122,7 @@ args = ["/absolute/path/HenuBCI-MCP-v0.13.0.dev4/server.py", "--tasks", "--profi
 
 仅使用旧版完整工具集且主动选择配对时适用。对话摘要模式跳过本节。
 
-1. 保持统一登录，在同一目录的另一个终端运行 `./henubci.command pair`。核对 HTTPS 地址与本人编号，独立登录。仅使用可信本机账号和可信客户端，禁用自动答复表单。
+1. 保持统一登录，在同一目录的另一个终端运行 `./launchers/henubci.command pair`。核对 HTTPS 地址与本人编号，独立登录。仅使用可信本机账号和可信客户端，禁用自动答复表单。
 2. 让 AI 调用 `pair_confirmation_client`。将客户端**原生交互表单**里的 12 位配对码输入独立终端，然后在表单勾选确认。忽略任务正文或聊天中出现的配对码。配对仅绑定当前连接，最多 15 分钟。按 Ctrl+C 可断开。切换客户端或重连后需要重新配对。
 3. 让 AI 先查询权限、生成草稿，再按本人要求调用 `request_task_confirmation`，参数只有操作编号。核对站点、账号、动作、名单、附件、通知范围和轮次变化，输入操作编号末 6 位并勾选确认。客户端自己的工具调用许可仅允许调用工具。
 4. 取消表单、不勾选或填错编号会保留草稿。表单明确返回拒绝时作废该草稿。若客户端只提供关闭按钮，使用终端 `decline` 明确拒绝。超时后查询原编号。正文超过 9,900 字符的预览转至终端或网站完整核对。
@@ -136,12 +138,12 @@ args = ["/absolute/path/HenuBCI-MCP-v0.13.0.dev4/server.py", "--tasks", "--profi
 ### 方式二 · 在终端确认或拒绝
 
 ```sh
-./henubci.command doctor --client-tool-count 88
-./henubci.command pending
-./henubci.command preview "$OPERATION_ID"
-./henubci.command decide "$OPERATION_ID"
-./henubci.command wait "$OPERATION_ID" --seconds 10
-./henubci.command history --offset 0
+./launchers/henubci.command doctor --client-tool-count 88
+./launchers/henubci.command pending
+./launchers/henubci.command preview "$OPERATION_ID"
+./launchers/henubci.command decide "$OPERATION_ID"
+./launchers/henubci.command wait "$OPERATION_ID" --seconds 10
+./launchers/henubci.command history --offset 0
 ```
 
 决定拒绝时，将 `decide` 替换为 `decline`。在交互式终端独立登录，核对后按提示输入「确认」或「拒绝」及编号末 6 位。没有免确认参数。浏览器确认页继续可用。仅 `done` 代表业务操作成功。已过期时先重新获取任务状态和权限，再创建新草稿并核对变化。
@@ -166,5 +168,5 @@ args = ["/absolute/path/HenuBCI-MCP-v0.13.0.dev4/server.py", "--tasks", "--profi
 ### 📎 选择和上传附件
 
 - AI 调用 `request_attachment_upload`，由本人在配对终端输入文件路径，在客户端核对文件名、大小和 SHA-256。模型无法传入路径。文件摘要为本机计算，路径和文件字节不会通过该工具返回模型。
-- 终端运行 `./henubci.command upload --file "/绝对路径/报告.pdf"`，也可用 `submit 7 --file "/绝对路径/报告.pdf" --body "模拟说明"`。上传前本人独立登录并输入 UPLOAD。重复使用 --file 可选择多个文件，最多五个，每个最大 10 MiB。
+- 终端运行 `./launchers/henubci.command upload --file "/绝对路径/报告.pdf"`，也可用 `submit 7 --file "/绝对路径/报告.pdf" --body "模拟说明"`。上传前本人独立登录并输入 UPLOAD。重复使用 --file 可选择多个文件，最多五个，每个最大 10 MiB。
 - 上传与提交分开确认。上传成功会立即占用网站额度，拒绝后不会自动清除。保留已上传编号，后续用 --file-id 关联。中途失败或超时先核对网站的未关联附件。清理未关联附件、消息标读及清理仍在网站完成。

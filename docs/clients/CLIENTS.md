@@ -1,5 +1,7 @@
 # 从不同 AI 客户端接入 HenuBCI
 
+> [首页](../../README.md) / [文档总索引](../README.md)
+
 ## 推荐方式：直接连接远程服务
 
 正式服务部署后，用户不需要安装本地 MCP。登录网站的「AI 接入中心」，选择客户端并复制远程配置。客户端通过 Streamable HTTP 连接，支持 OAuth 时在浏览器授权。仅支持固定请求头的 DSH 版本见[凭据设置](CONNECT.md#dsh-凭据设置)。
@@ -22,9 +24,9 @@
 在同一安装目录登录一次，保持登录窗口开启。按客户端任选一条命令生成配置。只合并对应的服务项，不需要再启动任务登录窗口。
 
 ```sh
-./henubci.command config --client codex --tasks --profile chat
-./henubci.command config --client dsh --tasks --profile chat
-./henubci.command config --client antigravity --tasks --profile chat
+./launchers/henubci.command config --client codex --tasks --profile chat
+./launchers/henubci.command config --client dsh --tasks --profile chat
+./launchers/henubci.command config --client antigravity --tasks --profile chat
 ```
 
 只使用 `chat` 分组时，本版提供 82 项工具，包括查询、准备草稿、等待和查回执。不会注册配对或任务表单。客户端可能单独询问是否允许调用工具。本机可在登录时输入 `CHAT` [授权对话执行](../workflows/TASKS.md#对话执行)。启用后，AI 可直接发布或拒绝该连接新建的任务或公告。网站无法核实是否本人输入。未授权时从摘要打开网站确认页。详见[摘要与状态](../workflows/TASKS.md#对话内摘要格式)。
@@ -34,13 +36,13 @@
 在已安装的独立目录里选一条命令。默认使用服务名 `henubci_preview`。命令只向终端打印配置，包含本机绝对路径。只合并该服务，保留其他配置。若已有同名服务，请先解决命名冲突。移动安装目录后重新生成配置。
 
 ```sh
-./henubci.command --demo config --client antigravity --profile meeting,evidence
-./henubci.command --demo config --client dsh --profile meeting,evidence
-./henubci.command --demo config --client codex --profile meeting,evidence
-./henubci.command --demo config --client claude --profile meeting,evidence
-./henubci.command --demo config --client cursor --profile meeting,evidence
-./henubci.command --demo config --client vscode --profile meeting,evidence
-./henubci.command --demo config --client generic --profile meeting,evidence
+./launchers/henubci.command --demo config --client antigravity --profile meeting,evidence
+./launchers/henubci.command --demo config --client dsh --profile meeting,evidence
+./launchers/henubci.command --demo config --client codex --profile meeting,evidence
+./launchers/henubci.command --demo config --client claude --profile meeting,evidence
+./launchers/henubci.command --demo config --client cursor --profile meeting,evidence
+./launchers/henubci.command --demo config --client vscode --profile meeting,evidence
+./launchers/henubci.command --demo config --client generic --profile meeting,evidence
 ```
 
 | 客户端 | 如何使用输出 |
@@ -57,7 +59,7 @@
 
 ```sh
 qa_dir=$(mktemp -d) || exit 1
-./henubci.command --demo config --client dsh --profile meeting,evidence > "$qa_dir/henubci.yml"
+./launchers/henubci.command --demo config --client dsh --profile meeting,evidence > "$qa_dir/henubci.yml"
 dsh headless --patch "$qa_dir/henubci.yml" --dump-config | grep -F henubci_preview
 ```
 
@@ -65,14 +67,14 @@ dsh headless --patch "$qa_dir/henubci.yml" --dump-config | grep -F henubci_previ
 
 ## 用同一组问题验收
 
-1. 执行 `./henubci.command --demo catalog --profile meeting,evidence`。客户端中仅计这个服务，应有 18 个不同工具。不同客户端可能给工具加前缀。
+1. 执行 `./launchers/henubci.command --demo catalog --profile meeting,evidence`。客户端中仅计这个服务，应有 18 个不同工具。不同客户端可能给工具加前缀。
 2. 在支持 Skill 的宿主中把单独解压的 `henubci` 文件夹放入测试技能目录。确认宿主读到 `SKILL.md` 正文。不支持 Skill 的宿主仍可直接调用 MCP。
 3. 明确要求「仅用 HenuBCI 模拟数据，给成员 2 找 90 分钟净空闲，再查任务 #7 的时间线」。核对来源和任务编号。终端可用以下命令交叉检查。
 
 ```sh
-./henubci.command --demo doctor --profile meeting,evidence --client-tool-count 18 --json
-./henubci.command --demo meeting --members 2 --minutes 90 --basis net --json
-./henubci.command --demo timeline 7 --json
+./launchers/henubci.command --demo doctor --profile meeting,evidence --client-tool-count 18 --json
+./launchers/henubci.command --demo meeting --members 2 --minutes 90 --basis net --json
+./launchers/henubci.command --demo timeline 7 --json
 ```
 
 固定组合在连接时一次列出所有所选工具。仅当宿主能在同一轮中更新工具清单时，才建议试用 [动态切组](DISCOVERY.md)。遇到旧列表时，换回固定组并重连，不重复发起业务操作。

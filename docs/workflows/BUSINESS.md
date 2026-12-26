@@ -1,6 +1,8 @@
-# 个人业务与组合操作 · v0.11.0
+# 个人业务与组合操作
 
-[README](../README.md) · [任务确认及安装](TASKS.md#approval) · [网站能力差距](../architecture/CAPABILITIES.md)
+> [首页](../../README.md) / [文档总索引](../README.md)
+
+[任务确认及安装](TASKS.md#approval) · [网站能力差距](../architecture/CAPABILITIES.md)
 
 使用配套测试站和同一版登录程序，在任务模式下检查 `get_my_permissions`。应返回 `personalWrites` 和 `workflowLimit`。若站点缺少这些能力，请停止，切勿改调网站写接口。默认 45 项工具不含下表入口。
 
@@ -15,9 +17,9 @@
 
 ## 确认方式
 
-- 默认执行 `./henubci.command pair`，在独立终端核对身份并配对同一客户端。有效 15 分钟，表单需本人填写操作编号末 6 位并勾选。切勿向聊天发送配对码或密码。
-- 本人可以在独立终端选择 `./henubci.command pair --quick`。只对**单独新增工作记录、单独标记已读**省略末 6 位，仍展示完整预览并由本人勾选。客户端或模型不能通过工具参数开启。工作记录按网站规则可能对其他成员可见。
-- 表单取消、字段缺失、编号为空或不匹配、未勾选均不执行。先查原回执。仍为 `pending` 时，可再次核对原草稿，也可在终端独立登录后执行 `./henubci.command decide "$OPERATION_ID"`。拒绝使用 `decline`，会作废草稿。内容过长时请在终端或浏览器核对。
+- 默认执行 `./launchers/henubci.command pair`，在独立终端核对身份并配对同一客户端。有效 15 分钟，表单需本人填写操作编号末 6 位并勾选。切勿向聊天发送配对码或密码。
+- 本人可以在独立终端选择 `./launchers/henubci.command pair --quick`。只对**单独新增工作记录、单独标记已读**省略末 6 位，仍展示完整预览并由本人勾选。客户端或模型不能通过工具参数开启。工作记录按网站规则可能对其他成员可见。
+- 表单取消、字段缺失、编号为空或不匹配、未勾选均不执行。先查原回执。仍为 `pending` 时，可再次核对原草稿，也可在终端独立登录后执行 `./launchers/henubci.command decide "$OPERATION_ID"`。拒绝使用 `decline`，会作废草稿。内容过长时请在终端或浏览器核对。
 - 只有完全可信、不会自动填写表单的客户端才适合配对。无法保证客户端行为时，请使用独立终端或浏览器。
 
 ## 工具和命令
@@ -37,10 +39,10 @@
 下列为虚构数据，仅供隔离测试。记录状态可选 active、paused、completed。课程星期一为 1，weeks 表示实际教学周，更新时复制原记录中仍需保留的 teacher、location、note、color。
 
 ```sh
-./henubci.command work-add --record '{"title":"模拟核对","description":"已检查 2 项","status":"completed"}'
-./henubci.command course-add --course '{"semester_id":1,"name":"示例课","weekday":1,"start_period":1,"end_period":2,"weeks":[1,3]}'
-./henubci.command read-notices 8 9
-./henubci.command workflow --steps '[{"action":"deadline","task_id":7,"deadline":"2027-01-04T18:00:00+08:00"},{"action":"work_create","record":{"title":"模拟计划","description":"核对交付时间","status":"active"}}]'
+./launchers/henubci.command work-add --record '{"title":"模拟核对","description":"已检查 2 项","status":"completed"}'
+./launchers/henubci.command course-add --course '{"semester_id":1,"name":"示例课","weekday":1,"start_period":1,"end_period":2,"weeks":[1,3]}'
+./launchers/henubci.command read-notices 8 9
+./launchers/henubci.command workflow --steps '[{"action":"deadline","task_id":7,"deadline":"2027-01-04T18:00:00+08:00"},{"action":"work_create","record":{"title":"模拟计划","description":"核对交付时间","status":"active"}}]'
 ```
 
 ## 组合操作约束
@@ -74,15 +76,15 @@
 | `request_henu_sync` | `henu-sync` | 本人只在独立终端授权拉取并输入教务密码。凭据交当前网站处理。返回错误行、空表或行数不符时停止 |
 
 ```bash
-./henubci.command groups
-./henubci.command group --change '{"operation":"add","group_id":3,"student_id":7}'
-./henubci.command files --offset 0
-./henubci.command import-schedule --courses '[{"semester_id":1,"name":"示例课","weekday":2,"start_period":1,"end_period":2,"weeks":[1,2]}]'
-./henubci.command replace 8 --task '{"title":"示例","description":"模拟内容","kind":"assigned","delivery":"individual","deadline":null,"capacity":null,"member_ids":[7],"group_ids":[],"file_ids":[],"assignments":[]}'
+./launchers/henubci.command groups
+./launchers/henubci.command group --change '{"operation":"add","group_id":3,"student_id":7}'
+./launchers/henubci.command files --offset 0
+./launchers/henubci.command import-schedule --courses '[{"semester_id":1,"name":"示例课","weekday":2,"start_period":1,"end_period":2,"weeks":[1,2]}]'
+./launchers/henubci.command replace 8 --task '{"title":"示例","description":"模拟内容","kind":"assigned","delivery":"individual","deadline":null,"capacity":null,"member_ids":[7],"group_ids":[],"file_ids":[],"assignments":[]}'
 ```
 
 小组操作的 operation 取 create、rename、add、remove、transfer 或 delete。除创建外都传 group_id。创建和改名传 name，人员操作传 student_id。综合编辑传完整内容，空数组会清空对应项。保留的旧要求附件也应列入 file_ids。
 
-教务同步从已登录网站获取本人课程，用同一整表导入路径创建待确认草稿。网站按文本导入记录该版本。模型只能获得课程预览，禁止向聊天发送学号、密码或配对码。拉取成功后仍需核对当前学期、节次、新旧课表和要移除的课程。遇到超长表单时，在独立终端运行 `./henubci.command decide 操作编号` 查看完整内容。未取得回执时先查询原编号。
+教务同步从已登录网站获取本人课程，用同一整表导入路径创建待确认草稿。网站按文本导入记录该版本。模型只能获得课程预览，禁止向聊天发送学号、密码或配对码。拉取成功后仍需核对当前学期、节次、新旧课表和要移除的课程。遇到超长表单时，在独立终端运行 `./launchers/henubci.command decide 操作编号` 查看完整内容。未取得回执时先查询原编号。
 
 组合操作保证同一数据库事务内的写入和回执一起成功或回滚。独立上传、清理文件及外部消息投递不属于组合事务。已成功的操作没有通用的一键撤销。

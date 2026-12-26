@@ -16,7 +16,7 @@ from common import channels, NAME, URL, asset_url, demo_args, lobe_manifest, req
 TEMPLATES = Path(__file__).resolve().parents[2]
 BASE = set(("server.py control_center.py henubci.py service.py tools/console.py connect.py "
             "pyproject.toml uv.lock macos/vision.swift launchers/控制中心.command launchers/登录.command launchers/henubci.command").split())
-EXTRA = set(("README.md .gitignore tools/__init__.py tools/desktop.py tools/make_desktop.py "
+EXTRA = set(("README.md .gitignore launchers/README.md tools/__init__.py tools/desktop.py tools/make_desktop.py "
              "launchers/Codex查询.command launchers/setup-ocr.command "
              "launchers/图形控制中心.command launchers/本人查询.command "
              "launchers/demo/离线图形演示.command launchers/demo/离线控制中心.command launchers/demo/离线演示.command").split())
