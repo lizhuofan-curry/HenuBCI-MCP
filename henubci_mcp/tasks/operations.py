@@ -312,8 +312,11 @@ class Actions:
     @task_tool
     def get_my_permissions(self) -> dict:
         """查询本人可用的任务操作及确认要求。不能代替逐任务检查。"""
+        data = send(self, "permissions")
+        if "mcpContractVersion" in data:
+            self.server_contract_version = data["mcpContractVersion"]
         return {
-            **send(self, "permissions"),
+            **data,
             "approvalOrigin": str(self.client.base_url).rstrip("/"),
         }
 

@@ -15,6 +15,8 @@
 
 </div>
 
+> **版本兼容**：`HenuBCI-MCP v0.13.0` ↔ [`lab-schedule` `main`](https://github.com/lizhuofan-curry/lab-schedule)（MCP Contract `v1.0`）
+
 ## 🧭 选择适合你的使用方式
 
 | 使用方式 | 适用场景 | 是否需要本机安装 | 入口文档 |
