@@ -147,6 +147,8 @@ def lobe_manifest(ver, tools, prompts=(), resources=(), digest=None):
                     and prompt["arguments"] == expected_args, "Unexpected prompt schema")
         expected = [{"uri": "henubci://guide/" + key, "name": key + "_guide", "mimeType": "text/markdown"}
                     for key in GUIDES]
+        if version(ver) >= (0, 13, 0):
+            expected.append({"uri": "henubci://guide/start-here", "name": "start_here", "mimeType": "text/markdown"})
         require(sorted(resources, key=lambda r: r["uri"]) == sorted(expected, key=lambda r: r["uri"]),
                 "Unexpected public guides")
         options[0]["isRecommended"] = False
