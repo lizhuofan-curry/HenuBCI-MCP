@@ -157,8 +157,16 @@ async def run(site, grant, me, valid, name, values):
     if out.get("state") == "needs_input":
         return {**out, "executed": False} if name in PROPOSALS else out
     if name == "get_my_permissions":
+        if "workspace:prepare" not in scopes or out.get("canPrepare") is False:
+            return {"canPrepare": False, "canCreate": False, "canUpload": False,
+                    "notice": "当前连接仅可查询。任务操作权限以本人在网站看到的为准。"}
         out["requiresBrowserConfirmation"] = True
-        out["canPrepare"] = "workspace:prepare" in scopes
+        out["canPrepare"] = True
+    if "workspace:prepare" not in scopes and name in ("get_task_actions", "get_delivery_plan"):
+        out["canPrepare"] = False
+        out["guidance"] = "以下是本人在网站上的可选操作。本次连接只读。"
+        if name == "get_delivery_plan":
+            out["suggestions"] = [{"goal": step["goal"]} for step in out["suggestions"]]
     if name in PROPOSALS | RECEIPTS:
         if out["state"] == "pending":
             out["notice"] = "尚未执行。仅限本人在独立会话登录并核对。AI 不得访问或代确认。"

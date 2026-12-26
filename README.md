@@ -1,8 +1,8 @@
 <div align="center">
 
-# HenuBCI MCP · v0.13.0.dev4（预发布版）
+# HenuBCI MCP · v0.13.0.dev6（隔离开发版）
 
-**在 AI 客户端或终端准备任务、分组、附件、工作记录、课表及消息操作，由本人在可信客户端、独立终端或网站逐项确认。**
+**在 AI 客户端直接查今日课表、任务和共同空闲。远程查询无需在成员电脑上安装 HenuBCI。**
 
 [![Offline tests](https://github.com/lizhuofan-curry/HenuBCI-MCP/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lizhuofan-curry/HenuBCI-MCP/actions/workflows/tests.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/lizhuofan-curry/HenuBCI-MCP?label=Release&color=156f61)](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)
@@ -11,33 +11,42 @@
 ![stdio](https://img.shields.io/badge/MCP-stdio-454b59)
 [![MCP Badge](https://lobehub.com/badge/mcp/lizhuofan-curry-henubci-mcp?style=flat)](https://lobehub.com/mcp/lizhuofan-curry-henubci-mcp)
 
-[📦 最新稳定版](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest) · [🧪 v0.9.0-rc.1 预发布](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.9.0-rc.1) · [安装与回退](docs/USAGE.md#upgrade)
+[📦 最新稳定版](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest) · [🌐 远程接入](docs/CONNECT.md) · [💬 对话 Skill](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/skills/henubci/SKILL.md) · [安装与回退](docs/USAGE.md#upgrade)
 
 </div>
 
-## 试用 0.13.0.dev4
+## 🌐 dev6 远程查询
+
+当前仅在隔离环境验证，正式站尚未开放。管理员可参考[网关检查表](docs/REMOTE-DEPLOY.md)。成员在已启用的站点完成三步即可查询。
+
+1. 登录网站，打开「AI 接入中心」，选择客户端。将地址或配置添加到客户端的 MCP 设置。
+2. 在浏览器核对账号，授权「仅允许查询」或「业务查询」。使用固定请求头的 DSH 版本请按[接入说明](docs/CONNECT.md#clients)保存个人令牌。
+3. 回到对话问「今天有哪些课？」。确认回答来自本人账号。无需启动本地控制中心。
+
+## 💬 选一句，直接发给助手
+
+- 📅 今天有哪些课？按时间列出课程和教室。
+- 📋 未来 24 小时有哪些任务要交？按截止时间排序。
+- 🔎 哪些成果在等我验收？请列出任务名称。
+
+三句都适用于「仅允许查询」。选择「业务查询」后，还可以问“我和小林下周哪天能空出一小时？”遇到重名，助手会列出可见的小组供你核对。共同无课只说明课表上没有冲突，未发送邀请。
+
+远程 dev6 只读。想布置任务时，助手可以在聊天里帮你写文案，网站不会发布。看到“模拟数据”时，请切换到本人授权的连接。
+
+[各客户端的接入步骤](docs/CONNECT.md#clients) · [常见问法和追问](docs/CONNECT.md#examples) · [远程部署检查表](docs/REMOTE-DEPLOY.md)
+
+<details>
+<summary>开发者选项 · 在本机试用已预发布的 dev4</summary>
 
 在[预发布页](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.13.0.dev4)下载源码，进入解压目录后运行 `uv run --locked python console.py --demo`。可先问“今天有哪些课？”，核对模拟数据，再查看 `henubci://guide/start-here` 中的提问示例和确认规则。
 
-本次仅发布预览代码，未部署远程网关。自托管测试请配套使用[网站预览版](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/mcp-preview-v0.13.0.dev4)，并阅读[部署检查表](docs/REMOTE-DEPLOY.md)。默认关闭任务写入和对话授权。需要日常使用时，请下载[稳定版](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)。
+dev4 仅发布预览代码，未部署远程网关。自托管测试请配套使用[网站预览版](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/mcp-preview-v0.13.0.dev4)，并阅读[部署检查表](docs/REMOTE-DEPLOY.md)。默认关闭任务写入和对话授权。需要日常使用时，请下载[稳定版](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest)。
 
-## 💬 先试这三句话
+</details>
 
-> 今天我有哪些课？按北京时间列出上课时间和地点。
+## 本机已有用户
 
-> 帮我找出我和张三、李四下周共同无课的三个 60 分钟时段。重名先问我。
-
-> 给算法组准备一份周报任务草稿，下周五下午五点前提交。先核对小组和截止时间，等我确认。
-
-第一句用基础查询，第二句用业务查询，第三句需业务查询和草稿。离线演示只有模拟数据，不能生成真实任务。只有查到 `done` 回执才算执行。
-
-[查看各客户端三步接入图](docs/CONNECT.md#clients) · [远程部署检查表](docs/REMOTE-DEPLOY.md) · [了解本人确认](docs/INLINE.md)
-
-**远程优先**　正式部署后，其他人只需在客户端粘贴接入中心生成的 HTTPS 地址，不需要安装 Python、uv 或本仓库。当前 v0.13.0.dev4 为源码预览，远程服务尚未上线，因此页面默认不显示可用地址。
-
-**[跨平台安装与网站 AI 接入](docs/CONNECT.md)** · 开发版提供 Windows、macOS、Linux 共用的标准命令。默认演示，使用 --remote 时由本人在浏览器授权。按授权开放 2 项基础查询、5 项含任务草稿的工具、32 项业务查询或全部 63 项。任务分工、提交、验收及整组操作均须本人独立确认。尚未发布至 PyPI 或启用正式站接入。
-
-**对话摘要** · 本地源码用 `server.py --tasks --profile chat`。登录一次后可查询、生成草稿和查回执，客户端不加载配对或卡片工具。远程业务草稿可直接使用网站确认页。见[接入方式](docs/CLIENTS.md)。
+**对话摘要** · 本机源码用 `server.py --tasks --profile chat`。登录一次即可查询、准备草稿和查回执。是否能在对话里确认取决于本次授权。见[接入方式](docs/CLIENTS.md)。
 
 以下为原 v0.11.0 本机完整模式。
 

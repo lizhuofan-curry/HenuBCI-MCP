@@ -1,7 +1,8 @@
 """One dynamic tool view per stdio process. Never use this state for multi-user HTTP."""
 import asyncio
 
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp import Context
+from ..tasks.presentation import ConversationServer
 from mcp.server.lowlevel import NotificationOptions
 from mcp.server.stdio import stdio_server
 from mcp.types import ToolAnnotations
@@ -15,7 +16,7 @@ INSTRUCTIONS = (
     "切换只改变当前会话的工具视图，home 收起。宿主没有刷新则停止调用缺失工具，改用固定组合，例如 --profile meeting,evidence。"
 )
 
-class DiscoveryServer(FastMCP):
+class DiscoveryServer(ConversationServer):
     """Register business schemas on first use. Gate both list and execution after every switch."""
 
     def enable(self, tasks, demo, register, register_forms):

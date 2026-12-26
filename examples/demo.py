@@ -87,7 +87,7 @@ def respond(req):
         rows=[dict(id=7,round_id=8,title="模拟周报",status=None,late=False,secret="PRIVATE")]
         data=dict(day=str(day),courses=1,todo=1,due=0,review=0,
                   rows=rows if section=="todo" and params["offset"]=="0" else
-                  [dict(title="示例课程",start="08:00",finish="08:45")] if section=="courses" else [])
+                  [dict(title="示例课程",location="示例教室",start="08:00",finish="08:45")] if section=="courses" else [])
     elif path in ("/api/students/1/work","/api/my/work/5"):
         record=dict(id=5,studentId=1,title="模拟工作",status="active",description="核对实验表格，整理本周进度。",
                     revision=2,createdAt=f"{monday}T00:00:00+08:00",updatedAt=f"{day}T00:00:00+08:00",

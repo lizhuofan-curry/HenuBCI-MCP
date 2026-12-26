@@ -1,6 +1,6 @@
 [project]
 name = "henubci-mcp"
-version = "0.13.0.dev4"
+version = "0.13.0.dev6"
 description = "HenuBCI MCP for personal schedules, task previews and receipts"
 readme = "README.md"
 license = "Apache-2.0"
