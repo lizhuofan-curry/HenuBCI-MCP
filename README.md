@@ -1,6 +1,6 @@
 <div align="center">
 
-# HenuBCI MCP · v0.13.0.dev6（隔离开发版）
+# HenuBCI MCP · v0.13.0
 
 **在 AI 客户端直接查今日课表、任务和共同空闲；支持远程免安装查询、本机完整任务流与手机端查看。**
 

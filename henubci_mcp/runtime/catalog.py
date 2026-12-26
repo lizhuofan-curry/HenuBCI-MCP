@@ -96,6 +96,7 @@ COMMANDS = {
     "schedule": "get_week_schedule",
     "search": "search_all_attachments",
     "members": "search_members",
+    "metrics": "查看本机工具调用频率与错误统计",
 }
 
 
@@ -207,6 +208,13 @@ TASKS["chat"] = (
         "prepare_", "get_operation_", "list_", "wait_operation_", "decide_operation_"
     ))} | {"get_my_permissions", "get_delivery_plan", "get_task_actions"},
 )
+
+
+def known_tools():
+    return COMMON.union(
+        *(tools for _, tools in QUERIES.values()),
+        *(tools for _, tools in TASKS.values()),
+    )
 
 
 def groups_for(tasks):

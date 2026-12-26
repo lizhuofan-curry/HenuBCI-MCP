@@ -87,3 +87,122 @@ def timed(tool, fn, version="unknown"):
                 pass
 
     return measure
+
+
+def usage_report(catalog_tools=None, db_path=None, top_n=15):
+    """Aggregate local SQLite call metrics into high/low/unused buckets (read-only)."""
+    if catalog_tools is None:
+        from henubci_mcp.runtime.catalog import known_tools
+        known = set(known_tools())
+    else:
+        known = set(catalog_tools)
+
+    path = Path(db_path) if db_path is not None else DB
+    limit = max(int(top_n), 0)
+    db_exists = path.is_file()
+    rows = []
+
+    if db_exists and path.stat().st_size > 0:
+        conn = None
+        try:
+            conn = sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True, timeout=0.05)
+            rows = conn.execute(
+                """SELECT tool,
+                          SUM(n) AS calls,
+                          SUM(CASE WHEN ok = 0 THEN n ELSE 0 END) AS errors,
+                          SUM(ms * n) AS total_ms
+                   FROM counts
+                   GROUP BY tool"""
+            ).fetchall()
+        except sqlite3.Error:
+            rows = []
+        finally:
+            if conn is not None:
+                conn.close()
+
+    called = []
+    called_names = set()
+    total_calls = 0
+    total_errors = 0
+    total_ms_all = 0
+
+    for tool, calls, errors, total_ms in rows:
+        calls = int(calls or 0)
+        if calls <= 0:
+            continue
+        errors = int(errors or 0)
+        total_ms = int(total_ms or 0)
+        called_names.add(tool)
+        total_calls += calls
+        total_errors += errors
+        total_ms_all += total_ms
+        called.append({
+            "tool": tool,
+            "calls": calls,
+            "errors": errors,
+            "error_rate": round(errors / calls, 4),
+            "avg_duration_ms": round(total_ms / calls, 2),
+        })
+
+    called.sort(key=lambda item: (-item["calls"], item["tool"]))
+    high_frequency = called[:limit]
+    low_frequency = called[limit:]
+    unused = sorted(known - called_names)
+
+    return {
+        "db_path": str(path),
+        "db_exists": db_exists,
+        "top_n": limit,
+        "summary": {
+            "known_tools": len(known),
+            "called_tools": len(called),
+            "unused_tools": len(unused),
+            "total_calls": total_calls,
+            "total_errors": total_errors,
+            "error_rate": round(total_errors / total_calls, 4) if total_calls else 0.0,
+            "avg_duration_ms": round(total_ms_all / total_calls, 2) if total_calls else 0.0,
+        },
+        "high_frequency": high_frequency,
+        "low_frequency": low_frequency,
+        "unused": unused,
+    }
+
+
+def format_usage_report(report):
+    """Render usage_report() output as a concise human-readable summary."""
+    summary = report["summary"]
+    lines = [
+        f"本机工具调用统计 ({report['db_path']})",
+        (
+            f"已知工具: {summary['known_tools']} | 已调用: {summary['called_tools']} | "
+            f"未调用: {summary['unused_tools']} | 总调用: {summary['total_calls']} | "
+            f"总错误率: {summary['error_rate'] * 100:.1f}% | 平均耗时: {summary['avg_duration_ms']:.2f} ms"
+        ),
+    ]
+    if summary["total_calls"] == 0:
+        lines.append("尚无本地调用记录。")
+    else:
+        lines.append(f"\n高频工具 (Top {report['top_n']}):")
+        if report["high_frequency"]:
+            for item in report["high_frequency"]:
+                lines.append(
+                    f"  - {item['tool']}: {item['calls']} 次 | "
+                    f"错误率 {item['error_rate'] * 100:.1f}% | 平均 {item['avg_duration_ms']:.2f} ms"
+                )
+        else:
+            lines.append("  (无)")
+        lines.append(f"\n低频工具 ({len(report['low_frequency'])}):")
+        if report["low_frequency"]:
+            for item in report["low_frequency"]:
+                lines.append(
+                    f"  - {item['tool']}: {item['calls']} 次 | "
+                    f"错误率 {item['error_rate'] * 100:.1f}% | 平均 {item['avg_duration_ms']:.2f} ms"
+                )
+        else:
+            lines.append("  (无)")
+    lines.append(f"\n未调用工具 ({len(report['unused'])}):")
+    if report["unused"]:
+        lines.append("  " + ", ".join(report["unused"]))
+    else:
+        lines.append("  (无)")
+    return "\n".join(lines)
