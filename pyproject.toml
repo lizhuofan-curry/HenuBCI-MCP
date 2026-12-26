@@ -19,6 +19,8 @@ build-backend = "hatchling.build"
 
 [project.scripts]
 henubci-mcp = "henubci_mcp.portable:main"
+henubci = "henubci_mcp.runtime.entrypoints:cli"
+henubci-center = "henubci_mcp.runtime.entrypoints:center"
 
 [tool.hatch.build.targets.wheel]
 only-include = ["henubci_mcp"]

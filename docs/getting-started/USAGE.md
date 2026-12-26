@@ -1,5 +1,7 @@
 # 安装、查询与故障排查
 
+> [首页](../../README.md) / [文档总索引](../README.md)
+
 [个人业务、组合预览及简化确认](../workflows/BUSINESS.md)
 
 [首页](../README.md) · [安装](#demo) · [接入 AI](#client) · [终端](#terminal) · [任务操作](../workflows/TASKS.md) · [工具](#tools) · [回退](#upgrade)
@@ -28,13 +30,13 @@ uv sync --locked --python 3.12
 .venv/bin/python control_center.py --demo
 ```
 
-首次安装依赖通常需要联网。演示使用本地模拟数据，无需实验室账号、API 密钥或大模型。按 `w` 再回车看周报草稿，按 `b` 看简报，按 `0` 退出。Mac 也可双击 **离线控制中心.command**。
+首次安装依赖通常需要联网。演示使用本地模拟数据，无需实验室账号、API 密钥或大模型。按 `w` 再回车看周报草稿，按 `b` 看简报，按 `0` 退出。Mac 也可双击 **launchers/demo/离线控制中心.command**。
 
 <a id="client"></a>
 
 ## 🤖 接入 AI 客户端
 
-**Codex 快速体验**　在 Mac 上安装好 Codex CLI 后，在项目目录执行 `./Codex查询.command`，选 `1` 试用模拟数据。脚本仅为本次 CLI 进程传入配置。选 `2` 前请先完成[本人登录](#account)，同一连接同时提供查询和任务摘要。
+**Codex 快速体验**　在 Mac 上安装好 Codex CLI 后，在项目目录执行 `./launchers/Codex查询.command`，选 `1` 试用模拟数据。脚本仅为本次 CLI 进程传入配置。选 `2` 前请先完成[本人登录](#account)，同一连接同时提供查询和任务摘要。
 
 **Codex 持久配置**　运行 `pwd` 查看项目目录。将下例的两个路径改成实际绝对路径，写入 `~/.codex/config.toml`。如果已有同名配置，更新原段即可。已有工具白名单的用户请同时检查[升级说明](#upgrade)。
 
@@ -91,7 +93,7 @@ args = ["/absolute/path/HenuBCI-MCP-v0.11.0/server.py", "--demo"]
 | #7 模拟周报 | 要求.txt | 请附**实验**表格。 |
 | #9 模拟复核 | 复核.txt | 请附**实验**表格及复核说明。 |
 
-想一次查看全部工具的请求与返回值，可运行 `.venv/bin/python console.py --demo`。输出中的 `→` 是调用参数，`←` 是带有「模拟数据」标记的结果。
+想一次查看全部工具的请求与返回值，可运行 `.venv/bin/python tools/console.py --demo`。输出中的 `→` 是调用参数，`←` 是带有「模拟数据」标记的结果。
 
 <a id="account"></a>
 
@@ -99,10 +101,10 @@ args = ["/absolute/path/HenuBCI-MCP-v0.11.0/server.py", "--demo"]
 
 > 需要有权限使用的兼容 HenuBCI 站点。请向维护者核对 HTTPS 域名。只在本机输入凭据。AI 客户端可能将查询结果发送给所选模型，请先确认数据可以共享。
 
-1. 在项目目录运行 `.venv/bin/python control_center.py`，或在 Mac 双击 **控制中心.command**。按 `1`，输入可信站点地址，核对后输入 `YES`，按提示登录。密码不回显。请保持这个终端开启。
-2. **仅用终端**时，直接按 `w`、`b` 或 `8`。也可在同一目录另开终端，运行 `.venv/bin/python console.py`。只在终端查询无需大模型。
+1. 在项目目录运行 `.venv/bin/python control_center.py`，或在 Mac 双击 **launchers/控制中心.command**。按 `1`，输入可信站点地址，核对后输入 `YES`，按提示登录。密码不回显。请保持这个终端开启。
+2. **仅用终端**时，直接按 `w`、`b` 或 `8`。也可在同一目录另开终端，运行 `.venv/bin/python tools/console.py`。只在终端查询无需大模型。
 3. **使用 AI** 时，从客户端配置的 `args` 中移除 `"--demo"` 及前面的逗号，保留同一目录的 `server.py`，重新连接客户端。先让 AI 调用 `diagnose_connection`，核对服务和登录程序版本一致。仅查询时有 45 项。本机对话摘要使用 [chat 配置](../clients/CLIENTS.md)，本版有 82 项。
-4. 用完在持有登录的窗口按 `7` 或 `0`。也可用 `.venv/bin/python connect.py` 或 Mac 的 `登录.command` 单独管理登录，在该窗口按 Ctrl+C 退出。其他窗口复用连接即可。
+4. 用完在持有登录的窗口按 `7` 或 `0`。也可用 `.venv/bin/python connect.py` 或 Mac 的 `launchers/登录.command` 单独管理登录，在该窗口按 Ctrl+C 退出。其他窗口复用连接即可。
 
 <details>
 <summary>本机更新、缓存和统计</summary>
@@ -117,7 +119,7 @@ args = ["/absolute/path/HenuBCI-MCP-v0.11.0/server.py", "--demo"]
 
 ### 今日简报示例
 
-双击 **离线控制中心.command** 或按下方步骤[启动终端演示](#demo)。按 `b` 再回车，能看到以下分区。这里节选自离线演示。
+双击 **launchers/demo/离线控制中心.command** 或按下方步骤[启动终端演示](#demo)。按 `b` 再回车，能看到以下分区。这里节选自离线演示。
 
 ```text
 📅 今日简报 【模拟数据】
@@ -152,7 +154,7 @@ args = ["/absolute/path/HenuBCI-MCP-v0.11.0/server.py", "--demo"]
 
 ## 🔎 跨任务检索与变化追踪
 
-1. 调用 `search_all_attachments` 并传入 `{"keyword":"实验","task_ids":[7,9]}`。可指定 1 到 10 项。只有明确要遍历全部可见任务时才用 `all_tasks=true`，每批最多 3 项。默认搜索文字层。扫描件可传 `ocr="auto"`。macOS 安装 Swift 编译器后运行 `./setup-ocr.command` 启用 Vision。Linux 可选装 Tesseract、chi_sim 和 eng 语言包。
+1. 调用 `search_all_attachments` 并传入 `{"keyword":"实验","task_ids":[7,9]}`。可指定 1 到 10 项。只有明确要遍历全部可见任务时才用 `all_tasks=true`，每批最多 3 项。默认搜索文字层。扫描件可传 `ocr="auto"`。macOS 安装 Swift 编译器后运行 `./launchers/setup-ocr.command` 启用 Vision。Linux 可选装 Tesseract、chi_sim 和 eng 语言包。
 2. 单次最多处理 16 节，返回最多 30 个命中。将返回的 `next` 字段合并到原参数再请求，直到没有续查参数。汇总各批 `issues`，未识别页和读取失败都可能造成遗漏。索引在会话内按需建立，每次搜索重新查询可见附件清单。最多缓存 256 节、4 MiB 正文，约 30 分钟过期，退出会话后丢弃。
 3. 用 `compare_attachments` 比较两份附件可读文字，每侧最多前 8 节、12000 字符。只依据 `complete`、截断标记和 `issues` 判断比较范围，文字相同也无法证明排版、图片或文件字节相同。
 4. 第一次调用 `get_task_changes` 并传入 `{"task_id":7}` 时建立基线，后续调用列出变化并更新基线。传 `advance=false` 只比较。基线按站点和账号隔离，存于 `private/changes/`，仅保留编号、时间、字段摘要等比对信息。退出后保留。历史超过 8 页时拒绝用不完整数据覆盖基线。
@@ -253,7 +255,7 @@ MCP 和浏览器各自登录。建议先问「确认我的连接，列出这个�
 开发版需独立安装。v0.6.0 请手动解压。v0.7.1 与 RC.1 的更新器只接受稳定版，分发结构见[兼容说明](../clients/ECOSYSTEM.md)。
 
 1. 保留旧目录、虚拟环境和客户端配置，在独立源码目录按[快速开始](#demo)安装依赖。需要 OCR 或图形组件时请在新目录重新启用。
-2. 退出旧登录，按[本人登录](#account)在新版登录。同步切换客户端的 Python 和 `server.py` 路径。如果设置了工具白名单，按需加入[任务工具](../workflows/TASKS.md)。重新连接后运行 `.venv/bin/python console.py --diagnose` 检查版本。
+2. 退出旧登录，按[本人登录](#account)在新版登录。同步切换客户端的 Python 和 `server.py` 路径。如果设置了工具白名单，按需加入[任务工具](../workflows/TASKS.md)。重新连接后运行 `.venv/bin/python tools/console.py --diagnose` 检查版本。
 3. 回退时正常退出新版登录，恢复旧版路径和白名单，再登录旧版、重启客户端。各安装目录的关注、变化基线和已下载原件独立保留，不会自动迁移。
 
 <a id="desktop"></a>
@@ -269,17 +271,17 @@ MCP 和浏览器各自登录。建议先问「确认我的连接，列出这个�
 ```bash
 chmod 700 .
 uv sync --locked --extra desktop --python 3.12
-.venv/bin/python desktop.py --demo
+.venv/bin/python tools/desktop.py --demo
 ```
 
-Mac 也可以双击 **离线图形演示.command**。安装桌面依赖后，运行 `.venv/bin/python make_desktop.py` 可在当前目录生成两个 .app 启动器。它们依赖同目录的源码和虚拟环境，请保留整个目录。启动器在本机生成，未经签名和公证。
+Mac 也可以双击 **launchers/demo/离线图形演示.command**。安装桌面依赖后，运行 `.venv/bin/python tools/make_desktop.py` 可在当前目录生成两个 .app 启动器。它们依赖同目录的源码和虚拟环境，请保留整个目录。启动器在本机生成，未经签名和公证。
 
 <details>
 <summary>菜单栏、关注记录与可选提醒</summary>
 
 - **菜单栏**。关闭主窗口后，点击波形图标可重新打开简报、关注动态、附件检索或连接统计。选「退出控制中心」才会结束本窗口的登录。系统托盘不可用时关闭窗口即退出。不会安装开机启动项。
 - **离线试用**。模拟任务 7 已关注，输入编号 9 打开任务并点「关注此任务」。前往「附件检索」，保留 `7 9` 和「实验」，点「检索」和「定位原文」。结果会高亮提取文字中的关键词，PDF 附带页码。未识别图片单独显示。演示数据在临时目录中，退出即清理。
-- **本人登录**。通过「图形控制中心.command」或 `.venv/bin/python desktop.py` 启动。个人模式与同目录终端共用一个登录服务。本人核对 HTTPS 地址并确认授权，密码不写入本地配置。其他窗口管理的会话只能从原窗口退出。图形界面不要求连接大模型。
+- **本人登录**。通过「launchers/图形控制中心.command」或 `.venv/bin/python tools/desktop.py` 启动。个人模式与同目录终端共用一个登录服务。本人核对 HTTPS 地址并确认授权，密码不写入本地配置。其他窗口管理的会话只能从原窗口退出。图形界面不要求连接大模型。
 - **关注与记录**。每个站点及账号最多 30 项，保存在 `private/watch/`。本机文件记录编号、时间、摘要和最多 50 条变化类别，不存任务原文或验收内容。每批最多 3 项，刷新和简报不推进基线。「记录本页检查」逐项更新成功项，失败项保持原状。取消关注会删除该项的关注历史，原有 `get_task_changes` 的独立基线保留。
 - **可选提示**。只有持有本人登录的图形窗口且系统托盘可用时，「连接与统计」才提供本次登录的检查开关。默认关闭。手动开启后每 15 分钟轮询一批任务，发现新变化时提示，实际显示受操作系统通知权限影响。退出后自动停止。任务按次比较，无法还原检查间的每一次修改。
 - **兼容性**。图形组件采用 PySide6 Essentials，开发测试使用 macOS Apple Silicon。无桌面需求时可只安装基础依赖。再次运行 `uv sync --locked` 可能移除可选组件，需要图形界面时请加 `--extra desktop`。

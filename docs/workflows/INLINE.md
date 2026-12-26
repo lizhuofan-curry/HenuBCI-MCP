@@ -1,5 +1,7 @@
 # 在 AI 对话中核对任务
 
+> [首页](../../README.md) / [文档总索引](../README.md)
+
 本机请使用[三端对话摘要配置](../clients/CLIENTS.md)。新布置可选[对话执行](TASKS.md#对话执行)。未授权时直接展示[摘要和确认页链接](TASKS.md#对话内摘要格式)。两种方式均无需配对或原生表单。远程业务草稿见[接入说明](../clients/CONNECT.md)。
 
 ## 旧版表单兼容性测试
@@ -31,7 +33,7 @@ tool_timeout_sec = 360
 
 ### 双窗口核对（免抄码）
 
-在装有桌面组件的安装目录中双击 `对话配对.command`，或运行 `./henubci.command pair --match`。缺少组件时，可在独立开发目录内用 `uv sync --locked --extra desktop` 安装，或沿用下方手输方式。
+在装有桌面组件的安装目录中双击 `launchers/对话配对.command`，或运行 `./launchers/henubci.command pair --match`。缺少组件时，可在独立开发目录内用 `uv sync --locked --extra desktop` 安装，或沿用下方手输方式。
 
 1. 本人在独立终端核对地址和账号，完成一次登录并保持窗口开启。按下表在当前对话发起配对。
 2. 对照本机独立窗口和客户端原生配对表单中的站点、本人编号和三组字符。完全一致才勾选本机窗口并点「仅配对此连接」，再在原生表单勾选提交。内容不一致、窗口缺失、只在聊天正文看到字符时，请取消。核对限时两分钟，客户端也可能更早超时。
@@ -42,7 +44,7 @@ tool_timeout_sec = 360
 另开终端执行以下命令。
 
 ```sh
-./henubci.command pair --inline
+./launchers/henubci.command pair --inline
 ```
 
 本人完成独立登录，在下表选择一个入口发起配对。只将原生配对表单中的 12 位码输入刚才的独立终端，随后在表单确认。不要把代码、凭据或回执票据粘贴进聊天。每次配对只给一个客户端使用，重连、到期或切换客户端均需重新配对。按 Ctrl+C 解除。
@@ -65,7 +67,7 @@ tool_timeout_sec = 360
 
 `agy acp` 直连在本机探测中取消了 MCP 表单。可选适配器使用编辑器与代理之间的 [ACP 表单协议](https://github.com/agentclientprotocol/agent-client-protocol/blob/main/docs/rfds/elicitation.mdx)。编辑器必须声明 `clientCapabilities.elicitation.form`，并能显示原生选择项。仅可在允许自定义 ACP 启动命令的宿主中使用。
 
-在单独的 ACP 配置中将可执行文件设为安装目录内的 `.venv/bin/python` 绝对路径，参数为同目录 `antigravity_acp.py` 的绝对路径，要求 PATH 中存在可信的 `agy`。保留原有 MCP 任务工具供查询与预览。适配器启动真实反重力 ACP 进程，将配对、核对、状态和断开四条对话命令和专用表单回复留在本地处理。普通聊天、其他工具及其权限交互仍由反重力处理。一个适配器进程只为一个已配对的对话提供确认。遇到配对过期或切换对话，可关闭这个独立 ACP 进程后再连接。
+在单独的 ACP 配置中将可执行文件设为安装目录内的 `.venv/bin/python` 绝对路径，参数为同目录 `examples/antigravity_acp.py` 的绝对路径，要求 PATH 中存在可信的 `agy`。保留原有 MCP 任务工具供查询与预览。适配器启动真实反重力 ACP 进程，将配对、核对、状态和断开四条对话命令和专用表单回复留在本地处理。普通聊天、其他工具及其权限交互仍由反重力处理。一个适配器进程只为一个已配对的对话提供确认。遇到配对过期或切换对话，可关闭这个独立 ACP 进程后再连接。
 
 没有验证反重力独立桌面应用可以选用这个自定义入口。不要在普通聊天里发送配对码，也不要把对话指令当作确认。
 

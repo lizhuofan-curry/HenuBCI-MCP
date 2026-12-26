@@ -24,6 +24,33 @@
 | **离线模拟体验** | 无需账号，快速体验工具调用与提示模板 | 仅需 `uv` 或源码目录 | [一键体验与模板](docs/getting-started/GUIDES.md) · [LobeHub](https://lobehub.com/mcp/lizhuofan-curry-henubci-mcp) |
 | **手机端 / Claude 手机端** | 浏览器直达 `/my-tasks` 或 Claude 手机端接入 `/ai/mcp` | 否（电脑可关机） | [手机浏览器](mobile/README.md) · [Claude 手机端](mobile/CLAUDE.md) |
 
+### 工作原理与安全确认闭环
+
+```mermaid
+flowchart LR
+    AI["AI 客户端<br/>(Codex / Claude / Cursor / DSH / Antigravity)"]
+
+    subgraph Remote["远程只读模式 (dev6)"]
+        GW["站点远程 MCP 网关<br/>(/connect/mcp)"]
+    end
+
+    subgraph Local["本机完整模式 (stdio)"]
+        SRV["server.py<br/>(45 基础 / 82 任务工具)"]
+        CC["控制中心 & 登录桥接<br/>(control_center.py / connect.py)"]
+    end
+
+    WEB["HenuBCI 网站<br/>(课表 / 任务 / 附件)"]
+    USER["本人确认<br/>(网站 / 终端 / 对话授权)"]
+
+    AI -- "HTTPS + OAuth / 令牌 (只读)" --> GW --> WEB
+    AI -- "本机 stdio" --> SRV --> CC --> WEB
+    SRV -. "1. 提交草稿预览 (10 分钟有效)" .-> WEB
+    USER -- "2. 核对名单与正文后确认" --> WEB
+    WEB -. "3. 返回 done 回执" .-> SRV
+```
+
+> **安全边界**：密码与 Cookie 仅由本机控制中心或网站浏览器处理，绝不写入 AI 客户端配置；所有真实任务写入均须本人确认，以回执 `done` 为准。
+
 ---
 
 ## 🌐 远程查询（dev6）
@@ -141,7 +168,7 @@ uvx --isolated --python 3.12 --from henubci-mcp@https://github.com/lizhuofan-cur
 | --- | --- |
 | `server.py` · `service.py` · `connect.py` · `control_center.py` · `henubci.py` | 根目录核心入口：MCP 服务、业务查询核心、本机登录桥接、终端控制中心与 CLI |
 | [henubci_mcp/](henubci_mcp/) | 核心 Python 包：`tasks/`（任务流）、`schedule/`（课表排期）、`attachments/`（附件与 OCR）、`runtime/`（分组/统计/更新）、`ui/`（桌面端） |
-| [launchers/](launchers/) | macOS / Linux 双击启动脚本（`安装`、`控制中心`、`登录`、`henubci`、`图形控制中心` 等），离线演示脚本归入 [launchers/demo/](launchers/demo/) |
+| [launchers/](launchers/README.md) | macOS / Linux 双击启动脚本（`安装`、`控制中心`、`登录`、`henubci`、`图形控制中心` 等），离线演示脚本归入 [launchers/demo/](launchers/demo/) |
 | [tools/](tools/) | 本地辅助工具：`console.py`（终端调试）、`versions.py`（多版本切换）、`desktop.py` / `desktop_wheel.py` / `make_desktop.py`（桌面端辅助） |
 | [examples/](examples/) | 离线模拟数据与实验原型：`demo.py`、`cases.py`、`task_demo.py`、`remote_lab.py`、`inline_demo.py`、`app_demo.py`、`antigravity_acp.py` |
 | [docs/](docs/README.md) | 分类文档库：`getting-started/`、`clients/`、`workflows/`、`architecture/`、`maintainers/` |
@@ -156,6 +183,8 @@ uvx --isolated --python 3.12 --from henubci-mcp@https://github.com/lizhuofan-cur
 uv sync --locked --python 3.12
 .venv/bin/python -m unittest -v
 .venv/bin/python tools/console.py --demo
+.venv/bin/henubci --demo status        # 或 uv run henubci --demo status
+.venv/bin/henubci-center --demo        # 或 uv run henubci-center --demo
 ```
 
 ---

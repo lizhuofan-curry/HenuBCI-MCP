@@ -1,5 +1,7 @@
 # 在 AI 客户端按需加载工具
 
+> [首页](../../README.md) / [文档总索引](../README.md)
+
 动态发现通过 `--dynamic` 启用。默认启动参数不变。固定组可用逗号组合，建议跨客户端使用 [固定组合](CLIENTS.md)。动态模式只用于单个 stdio 会话，不能与 `--profile` 同时使用。
 
 ## 用模拟数据试一次
@@ -7,8 +9,8 @@
 在安装目录运行以下命令。第一行打印客户端配置，第二行列出分组。两条命令都不会改写客户端配置。
 
 ```sh
-./henubci.command --demo config --dynamic --format toml
-./henubci.command --demo catalog --dynamic
+./launchers/henubci.command --demo config --dynamic --format toml
+./launchers/henubci.command --demo catalog --dynamic
 ```
 
 将生成的配置用于独立测试客户端，启用 [HenuBCI Skill](ECOSYSTEM.md) 后，可以先问「用模拟数据找组会时间」，再问「追溯模拟任务 #7 的附件证据」。
@@ -26,7 +28,7 @@
 | `--dynamic` 或 `--dynamic --demo` | `daily` 日常、`meeting` 组会、`evidence` 证据、`calendar` 排期、`records` 记录、`files` 附件、`watch` 关注、`research` 知识检索、`reports` 周月报 |
 | `--dynamic --tasks` | 在上面九组之外增加 `workflow` 交付建议、 `assign` 分工、`manage` 任务管理、`delivery` 交付、`personal` 个人事务、`uploads` 上传、`receipts` 回执、`chat` 对话摘要 |
 
-查看完整目录可用 `./henubci.command catalog --dynamic --tasks`。普通模式下服务不展示也不接受任务组。文件保存、缓存清理和关注等仍可能影响本机。任务模式与模拟模式互斥，仍需本人授权登录、业务权限和原有确认流程。若结果不明，按原编号查回执，勿重复发起。
+查看完整目录可用 `./launchers/henubci.command catalog --dynamic --tasks`。普通模式下服务不展示也不接受任务组。文件保存、缓存清理和关注等仍可能影响本机。任务模式与模拟模式互斥，仍需本人授权登录、业务权限和原有确认流程。若结果不明，按原编号查回执，勿重复发起。
 
 ## 首次工具列表实测
 

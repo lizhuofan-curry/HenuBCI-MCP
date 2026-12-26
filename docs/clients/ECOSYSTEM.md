@@ -1,17 +1,19 @@
 # HenuBCI 接入和协作
 
+> [首页](../../README.md) / [文档总索引](../README.md)
+
 正式版本 `0.11.0` 合并 0.10.0 收尾、0.10.1 兼容改进和 0.11.0 的协作功能。无须按顺序安装三次。安装前保留原版目录和客户端配置。
 
 ## 首次体验
 
-在独立目录运行 `./安装.command`。需要 uv，首次下载依赖需要联网，已缓存时可设置 `UV_OFFLINE=1`。脚本把当前项目目录权限设为仅本人可访问，按锁文件安装 Python 依赖或检查已有环境，运行模拟诊断和组会示例，打印一份配置。不会写入客户端或索要登录信息。
+在独立目录运行 `./launchers/安装.command`。需要 uv，首次下载依赖需要联网，已缓存时可设置 `UV_OFFLINE=1`。脚本把当前项目目录权限设为仅本人可访问，按锁文件安装 Python 依赖或检查已有环境，运行模拟诊断和组会示例，打印一份配置。不会写入客户端或索要登录信息。
 
 ```sh
-./henubci.command --demo meeting --members 2 --minutes 90 --json
-./henubci.command --demo context 7 --json
-./henubci.command --demo search 实验 --tasks 7 9 --json
-./henubci.command --demo timeline 7 --json | .venv/bin/python examples/minutes.py
-./henubci.command --demo weekly --tasks 7 --json
+./launchers/henubci.command --demo meeting --members 2 --minutes 90 --json
+./launchers/henubci.command --demo context 7 --json
+./launchers/henubci.command --demo search 实验 --tasks 7 9 --json
+./launchers/henubci.command --demo timeline 7 --json | .venv/bin/python examples/minutes.py
+./launchers/henubci.command --demo weekly --tasks 7 --json
 ```
 
 最后两条分别输出组会纪要草稿和带范围的周报数据。纪要只保留任务编号、轮次、提交版本、事件和证据编号。任务编号仍可能敏感，分享前请核对。默认只写到终端。
@@ -20,12 +22,12 @@
 
 | 想做什么 | 终端命令 |
 | --- | --- |
-| 打印 Codex 演示配置 | `./henubci.command --demo config --profile daily --format toml` |
-| 打印其他客户端的 JSON 配置 | `./henubci.command --demo config --profile evidence` |
-| 查看动态组及各组可见工具 | `./henubci.command catalog --dynamic --tasks` |
-| 核对 88 个工具与终端入口 | `./henubci.command catalog --tasks` |
-| 核对本机登录和客户端可见数量 | `./henubci.command doctor --profile daily --client-tool-count 12 --json` |
-| 显式核对交付模式与站点能力 | `./henubci.command doctor --tasks --profile delivery --json` |
+| 打印 Codex 演示配置 | `./launchers/henubci.command --demo config --profile daily --format toml` |
+| 打印其他客户端的 JSON 配置 | `./launchers/henubci.command --demo config --profile evidence` |
+| 查看动态组及各组可见工具 | `./launchers/henubci.command catalog --dynamic --tasks` |
+| 核对 88 个工具与终端入口 | `./launchers/henubci.command catalog --tasks` |
+| 核对本机登录和客户端可见数量 | `./launchers/henubci.command doctor --profile daily --client-tool-count 12 --json` |
+| 显式核对交付模式与站点能力 | `./launchers/henubci.command doctor --tasks --profile delivery --json` |
 
 请先按[客户端配置指南](CLIENTS.md)选择格式，DSH 使用插件补丁，VS Code 使用 servers。建议从 [固定分组](DISCOVERY.md) 的 daily 开始。支持工具清单变更通知的宿主也可试用动态分组。完整模式保留 45 个基础工具和任务模式的 88 个工具。场景只限制当前进程可调用的工具，账号权限和操作确认仍由登录服务与网站执行。交付组可核对已有草稿，确认前务必检查实际操作类型和受影响成员。
 
@@ -41,7 +43,7 @@ Agent Skill 位于源码的 `skills/henubci/`，也可单独解压同版本 Skil
 
 ## 新增终端入口
 
-以下命令和 MCP 共用业务处理逻辑。运行 `./henubci.command 子命令 --help` 查看必填参数。脚本调用建议加 `--json`，检查退出状态和结果完整性。
+以下命令和 MCP 共用业务处理逻辑。运行 `./launchers/henubci.command 子命令 --help` 查看必填参数。脚本调用建议加 `--json`，检查退出状态和结果完整性。
 
 | 类别 | 子命令 |
 | --- | --- |
@@ -59,7 +61,7 @@ Agent Skill 位于源码的 `skills/henubci/`，也可单独解压同版本 Skil
 
 ```sh
 .venv/bin/python -m unittest -v
-.venv/bin/python console.py --demo
+.venv/bin/python tools/console.py --demo
 .venv/bin/python -IB .github/package.py ../dist
 ```
 
