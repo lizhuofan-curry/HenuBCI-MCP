@@ -63,7 +63,6 @@ REMOTE = "https://schedule.henubci.cn/connect/mcp"
 def channels(record, ver):
     record.pop("remotes", None)
     if version(ver) >= (0, 13, 0):
-        record["packages"].append(python_package(ver))
         record["remotes"] = [{"type":"streamable-http", "url":REMOTE}]
     return record
 
@@ -81,8 +80,6 @@ def match_record(record, ver, digest):
             "Registry identity or status mismatch")
     packages = server["packages"]
     if version(ver) >= (0, 13, 0):
-        require(len(packages) == 2 and python_package(ver) in packages,
-                "Missing or unexpected PyPI distribution")
         require(server.get("remotes") == [{"type":"streamable-http", "url":REMOTE}],
                 "Remote address mismatch")
         packages = [p for p in packages if p["registryType"] != "pypi"]
