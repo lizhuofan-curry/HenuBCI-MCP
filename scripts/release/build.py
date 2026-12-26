@@ -28,7 +28,7 @@ def source_files(root):
     for key in filter(None, paths):
         path = root / key
         if key in BASE or re.fullmatch(
-                r"(?:henubci_mcp(?:/(?:attachments|runtime|schedule|tasks|ui))?|examples)/[a-zA-Z0-9_]+\.py", key):
+                r"(?:henubci_mcp(?:/(?:attachments|queries|runtime|schedule|tasks|ui))?|examples)/[a-zA-Z0-9_]+\.py", key):
             dest = app
         elif key in EXTRA or re.fullmatch(r"tests/\w+\.py|docs/(?:[a-z0-9-]+/)?[\w-]+\.md", key):
             dest = extras

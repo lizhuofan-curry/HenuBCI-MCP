@@ -29,8 +29,24 @@ docker compose -f compose.yaml -f compose.connect.yaml config --services
 - 浏览器授权仅支持单个动态注册的回环回调，或管理员用 `HENUBCI_PUBLIC_CLIENTS` 预登记的固定 HTTPS 回调。后者需要另行在隔离环境的网关容器中传入映射。禁止根据客户端自报名称自动信任回调。
 - 连接默认仅提供 2 项基础查询或 32 项业务查询。保持 `MCP_GATEWAY_DRAFTS`、`MCP_TASK_WRITES` 和 `MCP_CHAT_CREATE` 为 0。用两个成员验证权限、首查、拒绝、刷新轮换、撤销和注销。不支持 OAuth 的客户端只可通过凭据管理器注入短期个人令牌。
 - 网关通过内网 `http://app:3000` 核验网站会话。所有授权保存在进程内，重启会使客户端注册、授权和个人令牌失效。保持单实例、单 worker。请求体上限 1 MB，动态注册每分钟最多 60 次，临时客户端最多 512 个。避免记录请求参数、正文、Cookie 或授权头。
+- 通过 `mobile.gateway:factory` 启动的网关内置 `GET /healthz`（及 `HEAD /healthz`）就绪检查接口，仅返回固定最小 JSON（`status`、`service`、`mode`、`resource`），不含密钥或会话数据，仅供容器内探针使用，**不要**在公网反代中对外暴露，也不要代替 OAuth 发现文档验收。
 
-## 3. 验收和停用
+## 3. dev6 隔离验证 -> 正式开放检查清单
+
+按顺序逐项核实，任意一项未通过则保持隔离态，不开放正式站：
+
+1. **隔离环境构建与就绪**：独立域名、独立库与密钥；`compose.connect.yaml` 配置校验无误；容器内 `GET /healthz` 返回 `200` 且 `mode` 为 `read_only`。
+2. **路由与发现核对**：未授权访问 `/connect/mcp` 返回 `401` 且挑战指向同源发现文档；两份 `.well-known` 文档返回 S256 与预期 scope；公网仅暴露白名单路径。
+3. **双账号安全边界**：保持 `MCP_GATEWAY_DRAFTS`、`MCP_TASK_WRITES`、`MCP_CHAT_CREATE` 为 `0`；验证只读 2 项 / 业务查询 32 项、拒绝授权、刷新令牌轮换、单端撤销、全部撤销、网站登出失效以及 PAT 上限（5 个）与过期失效。
+4. **多端真人计时验收**：覆盖目标客户端，记录从打开「AI 接入中心」到首次查到今日课表的真实耗时、授权方式、重载步骤与失败原因（不以脚本或模拟数据代替）。
+5. **正式开放与回滚预案**：确认正式站域名、单进程单 worker 限制与重启失效边界；在反代侧保留可一键移除的可选路由配置，确保异常时可在不触动主站与数据库的前提下快速停用。
+
+## 4. Windows 客户端接入与本机回环说明
+
+- Windows 成员优先使用远程 MCP（HTTPS + 浏览器 OAuth 或凭据管理器注入 PAT），无需安装 Python/uv，也不依赖 Unix Domain Socket。
+- 若在 Windows 上运行本机桥接（`connect.py`），传输层会自动从 `AF_UNIX` 回退到受限回环 IPC（`henubci_mcp/runtime/ipc.py`）：仅绑定 `127.0.0.1` 临时端口，每次会话生成 256-bit 随机 Bearer 令牌并写入 `.personal.ipc.json`（权限限制为 `0o600`），仅允许本机当前用户会话使用，退出后自动清理，不监听局域网或公网接口。
+
+## 5. 验收和停用
 
 从已登录成员打开「AI 接入中心」开始，到客户端首次正确回答本人今日课表为止，按端记录实际耗时。单独标记授权方式、重载操作和失败原因。界面检查、脚本计时和真人无辅助测试分开记录。详见[三步接入](../clients/CONNECT.md#clients)。
 

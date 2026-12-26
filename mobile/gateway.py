@@ -9,7 +9,7 @@ from urllib.parse import quote, urlencode, urlsplit
 
 from mcp.server.auth.provider import AuthorizationCode
 from mcp.shared.auth import OAuthClientInformationFull
-from starlette.responses import JSONResponse, RedirectResponse
+from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from .app import HEADERS
 from .claude import create
@@ -19,6 +19,7 @@ from .claude_auth import (
 
 AUTH = "/connect/oauth"
 RESOURCE = "/connect/mcp"
+HEALTHZ = "/healthz"
 FLOW = "__Host-henu-connect"
 READ = "personal:read"
 BOTH = READ + " tasks:prepare"
@@ -325,6 +326,35 @@ class DraftProvider(MultiProvider):
     scopes = ALL
 
 
+def health_payload(*, drafts: bool = False):
+    """Minimal readiness payload for local/container probes (no secrets or user data)."""
+    return {
+        "status": "ok",
+        "service": "henubci-mcp-gateway",
+        "mode": "drafts" if drafts else "read_only",
+        "resource": RESOURCE,
+    }
+
+
+def with_healthz(app, *, drafts: bool = False):
+    """Wrap the gateway ASGI app to serve GET/HEAD /healthz without altering other routes."""
+    async def wrapped(scope, receive, send):
+        if scope["type"] == "http" and scope.get("path") == HEALTHZ:
+            method = scope.get("method", "GET")
+            if method == "GET":
+                response = JSONResponse(health_payload(drafts=drafts), status_code=200, headers=HEADERS)
+                return await response(scope, receive, send)
+            if method == "HEAD":
+                response = Response(status_code=200, headers=HEADERS, media_type="application/json")
+                return await response(scope, receive, send)
+            response = Response(status_code=405, headers={**HEADERS, "Allow": "GET, HEAD"})
+            return await response(scope, receive, send)
+        return await app(scope, receive, send)
+
+    return wrapped
+
+
 def factory():
     provider = DraftProvider if os.getenv("MCP_GATEWAY_DRAFTS") == "1" else MultiProvider
-    return create(os.environ["PUBLIC_HOST"], provider=provider)
+    app = create(os.environ["PUBLIC_HOST"], provider=provider)
+    return with_healthz(app, drafts=provider is DraftProvider)
