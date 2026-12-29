@@ -1,4 +1,6 @@
 """Only these names may cross the general HTTP gateway or its stdio bridge."""
+from henubci_mcp.queries.library import LIBRARY
+
 BASIC = frozenset({"get_my_task_summary", "get_today_courses"})
 LEGACY_DRAFT = frozenset({"find_executor", "prepare_task", "get_task_receipt"})
 QUERIES = frozenset("""
@@ -23,4 +25,4 @@ prepare_close_claims
 RECEIPTS = frozenset({"get_operation_preview", "get_operation_status"})
 EXTRA = PROPOSALS | RECEIPTS | {"prepare_attachment_upload"}
 CHAT_TOOLS = RECEIPTS | {"prepare_create_task", "decide_operation_in_chat", "wait_operation_result"}
-SUPPORTED = CHAT_TOOLS | BASIC | LEGACY_DRAFT | QUERIES | EXTRA
+SUPPORTED = frozenset(LIBRARY) | CHAT_TOOLS | BASIC | LEGACY_DRAFT | QUERIES | EXTRA

@@ -14,6 +14,7 @@ from henubci_mcp.attachments.local_files import (
     LocalFiles,
     Problem,
 )
+from henubci_mcp.queries.library import LIBRARY, LibraryMixin
 from henubci_mcp.queries import (
     AttachmentRef,
     AttachmentsMixin,
@@ -36,7 +37,7 @@ from henubci_mcp.queries import (
 )
 from henubci_mcp.tasks.operations import TASK_TOOLS, dispatch_action
 
-VERSION = "0.14.0-rc.2"
+VERSION = "0.14.0-rc.3"
 EXPECTED_MCP_CONTRACT_VERSION = "1.0"
 EXPECTED_MCP_CONTRACT_MAJOR = int(EXPECTED_MCP_CONTRACT_VERSION.split(".", 1)[0])
 _CONTRACT_VERSION_RE = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?", re.ASCII)
@@ -79,7 +80,7 @@ def connection(state, message):
     }
 
 
-class Queries(ScheduleMixin, TasksMixin, AttachmentsMixin, BriefingMixin):
+class Queries(LibraryMixin, ScheduleMixin, TasksMixin, AttachmentsMixin, BriefingMixin):
     def __init__(self, client, me, name=None, root=None):
         self.client, self.me, self.name = client, int(me), name
         self.work_seen = {}
@@ -213,6 +214,10 @@ def diagnostics(status, count=None, proposals=False, profile=None, contract_vers
 
 def dispatch(queries, name, args):
     try:
+        if name in LIBRARY and isinstance(args, dict):
+            return {"data": LIBRARY[name](queries, **args)}
+        if getattr(queries, "library_read", False) is True:
+            raise Problem("本次登录仅允许查询知识库。")
         if name in TASK_TOOLS and isinstance(args, dict):
             return dispatch_action(queries, name, args)
         if name not in TOOLS or not isinstance(args, dict):

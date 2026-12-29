@@ -10,6 +10,7 @@ from mcp.server.fastmcp import Context
 from pydantic_core import to_jsonable_python
 
 from henubci_mcp.remote_catalog import QUERIES, PROPOSALS, RECEIPTS, EXTRA, CHAT_TOOLS
+from henubci_mcp.queries.library import LIBRARY
 from henubci_mcp.tasks.operations import Actions
 from service import Queries, TOOLS, dispatch
 from .claude_auth import digest
@@ -17,7 +18,7 @@ from . import chat as delegated
 
 
 def wrapper(name, chat=False):
-    original = getattr(Queries if name in TOOLS else Actions, name)
+    original = getattr(Queries if name in TOOLS or name in LIBRARY else Actions, name)
     params = [inspect.Parameter("ctx", inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=Context)]
     params.extend(p for p in inspect.signature(original).parameters.values()
                   if p.name not in ("self", "request_id")
@@ -42,11 +43,13 @@ def wrapper(name, chat=False):
     return invoke
 
 
-def register(server, previews, read, draft, *, chat=False):
+def register(server, previews, read, draft, *, chat=False, library=False):
     visible = QUERIES | EXTRA if previews else QUERIES
     if chat:
         delegated.register(server, read)
         visible = QUERIES | (CHAT_TOOLS - {delegated.DECIDE, delegated.WAIT})
+    if library:
+        visible = set(LIBRARY)
     for name in sorted(visible):
         server.tool(annotations=draft if name in PROPOSALS else read)(wrapper(name, chat))
 
@@ -64,6 +67,10 @@ def clean(value):
 
 async def run(site, grant, me, valid, name, values):
     scopes = grant.scope.split()
+    if name in LIBRARY:
+        if set(scopes) != {"personal:read", "knowledge:read"} or "request_id" in values or not valid():
+            raise ValueError()
+        return await _dispatch(site, grant, me, valid, name, values)
     if "workspace:read" not in scopes or "request_id" in values or not valid():
         raise ValueError()
     if "tasks:chat" in scopes and name in CHAT_TOOLS | {"get_my_permissions"}:
@@ -106,7 +113,8 @@ async def _dispatch(site, grant, me, valid, name, values, chat=None):
         return delegated.deadline_prompt()
 
     # The website determines the numeric member id. Never infer it from a name.
-    if me is None:  # Older websites did not return memberId in the authenticated summary.
+    library = name in LIBRARY
+    if me is None and not library:  # Legacy task sites may omit memberId in the summary.
         me = (await site.request(grant.cookie, "", command={"method": "permissions"}))["data"]["memberId"]
     if type(me) is not int or me <= 0 or not valid():
         raise ValueError()
@@ -122,7 +130,11 @@ async def _dispatch(site, grant, me, valid, name, values, chat=None):
             raise ValueError()
         path = request.url.path
         extra = {}
-        if request.method == "GET":
+        if library:
+            if (request.method != "POST" or path != "/api/mcp/knowledge" or request.url.query
+                    or "knowledge:read" not in scopes):
+                raise ValueError()
+        elif request.method == "GET":
             if not re.fullmatch(
                 rf"/api/(my/workbench|students|students/{me}/(schedule|work)|my/work/[0-9]+|"
                 r"tasks/([0-9]+/snapshot|search)|groups|task-files)", path
@@ -154,7 +166,7 @@ async def _dispatch(site, grant, me, valid, name, values, chat=None):
         headers = {**extra, "cookie": grant.cookie, "origin": site.origin, "accept": "application/json"}
         if request.method == "POST":
             headers["content-type"] = "application/json"
-        async with httpx.AsyncClient(base_url="http://app:3000", headers=headers, timeout=6,
+        async with httpx.AsyncClient(base_url="http://app:3000", headers=headers, timeout=55 if library else 6,
                                      transport=site.transport, trust_env=False, follow_redirects=False) as client:
             async with client.stream(request.method, path, params=request.url.params,
                                      content=request.content) as response:
@@ -171,7 +183,7 @@ async def _dispatch(site, grant, me, valid, name, values, chat=None):
     def call(request):
         future = asyncio.run_coroutine_threadsafe(fetch(request), loop)
         try:
-            return future.result(timeout=8)
+            return future.result(timeout=57 if library else 8)
         finally:
             future.cancel()
 
@@ -180,7 +192,8 @@ async def _dispatch(site, grant, me, valid, name, values, chat=None):
     def worker():
         with httpx.Client(base_url=site.origin, trust_env=False, transport=httpx.MockTransport(call)) as client:
             q = Queries(client, me)
-            q.task_proposals = True  # Only allowlisted Actions are dispatched, including read-only permissions.
+            q.library_read = library
+            q.task_proposals = not library  # Only allowlisted Actions are dispatched, including read-only permissions.
             if chat:
                 q.remote_chat = True
                 q.chat_client, q.chat_grant, q.chat_tickets = chat.client, chat.signature, tickets

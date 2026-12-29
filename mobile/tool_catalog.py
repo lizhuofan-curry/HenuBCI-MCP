@@ -48,10 +48,13 @@ def record_call(grant, tool, result=None):
     grant.recent.append((time.time(), tool, label))
 
 
-def build_tools(host, resource=RESOURCE, *, general=False, previews=True, workspace=False, chat=False):
+def build_tools(host, resource=RESOURCE, *, general=False, previews=True, workspace=False, chat=False, library=False):
     from henubci_mcp.guides import instructions, register_guides
     from henubci_mcp.remote_catalog import BASIC, QUERIES, LEGACY_DRAFT, EXTRA, CHAT_TOOLS
     visible = set(BASIC) if general else {"get_my_task_summary"}
+    if library:
+        from henubci_mcp.queries.library import LIBRARY
+        visible.update(LIBRARY)
     if workspace:
         visible.update(QUERIES)
     if chat:
@@ -99,9 +102,9 @@ def build_tools(host, resource=RESOURCE, *, general=False, previews=True, worksp
 
     if general:
         register_guides(server, visible, remote=True, previews=previews or chat)
-    if workspace:
+    if workspace or library:
         from .business import register
-        register(server, previews, READ, DRAFT, chat=chat)
+        register(server, previews, READ, DRAFT, chat=chat, library=library)
 
     if not previews:
         return server.streamable_http_app()
@@ -145,13 +148,14 @@ class ToolCatalog:
                 allowed = scope.split()
                 self.apps[scope] = build_tools(
                     host, resource, general=True, previews="tasks:prepare" in allowed,
+                    library="knowledge:read" in allowed,
                     workspace="workspace:read" in allowed, chat="tasks:chat" in allowed,
                 )
 
     def select(self, grant, *, read_only=False):
         if grant.scope not in self.apps:
             return None
-        if read_only and self.choices is not None:
+        if read_only and self.choices is not None and "knowledge:read" not in grant.scope.split():
             # An explicit read-only header must narrow both tool discovery and
             # the authorization seen by dispatch, without mutating the grant.
             choice = "workspace" if "workspace:read" in grant.scope.split() else "read"

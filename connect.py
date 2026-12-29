@@ -51,14 +51,16 @@ def explain_failure(exc):
     return "数据格式校验失败，请运行 doctor 并核对站点和客户端版本。"
 
 
-def login(client, username, password, *, chat=False):
+def login(client, username, password, *, chat=False, library=False):
     try:
-        return _login(client, username, password, chat)
+        return _login(client, username, password, chat, library)
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         raise Problem(explain_failure(exc)) from exc
 
 
-def _login(client, username, password, chat):
+def _login(client, username, password, chat, library=False):
+    if library and chat:
+        raise Problem("知识库只读连接不能授权对话执行。")
     # Only retry connection establishment. A read/write failure may follow a
     # successful login, and a failed subsequent GET must never replay credentials.
     for attempt in range(3):
@@ -80,6 +82,14 @@ def _login(client, username, password, chat):
     r.raise_for_status()
     if r.status_code != 200 or not client.cookies:
         raise Problem("登录失败，请检查账号、密码或服务状态。")
+    if library:
+        # This session has no need for the member directory or work history.
+        data = client.get("/api/my/workbench", params={"section": "summary"}).raise_for_status().json()["data"]
+        if type(data.get("memberId")) is not int or data["memberId"] <= 0:
+            raise Problem("站点未提供本人编号，请核对网站版本。")
+        queries = Queries(client, data["memberId"])
+        queries.library_read = True
+        return queries
     data = client.get("/api/students").raise_for_status().json()["data"]
     members = [m for m in data if (m.get("studentNo") or "").casefold() == username.casefold()]
     if len(members) != 1 or int(members[0]["id"]) <= 0:
@@ -260,9 +270,10 @@ def session(*, tasks=True):
         if tasks:
             print("默认 YES 登录后可查询和提交草稿，执行须本人独立确认。")
             print("可选 CHAT 授权 15 分钟。本机使用 chat 配置的 AI 可直接发布或拒绝本连接新建的任务和公告，可能通知成员。网站无法验证回复是否本人输入。退出登录即撤销。")
-        choice = input("输入 YES 登录，CHAT 登录并授权对话执行，其他输入取消：" if tasks else "输入 YES 同意登录，其他输入取消：").strip()
+        print("输入 LIBRARY 仅授权个人和共享知识库查询，文档名称和相关原文会提供给 AI。")
+        choice = input("输入 YES、LIBRARY 或 CHAT 登录，其他输入取消：" if tasks else "输入 YES 或 LIBRARY 登录，其他输入取消：").strip()
         chat = tasks and choice == "CHAT"
-        if choice != "YES" and not chat:
+        if choice not in ("YES", "LIBRARY") and not chat:
             raise Problem("已取消登录。")
         username = input("本人学号：").strip()
         if not username or not username.isalnum():
@@ -275,10 +286,11 @@ def session(*, tasks=True):
             trust_env=False,
         ) as client:
             try:
-                queries = login(client, username, getpass.getpass("HenuBCI 密码（不回显）："), chat=chat)
+                queries = login(client, username, getpass.getpass("HenuBCI 密码（不回显）："),
+                                chat=chat, library=choice == "LIBRARY")
                 if chat and not getattr(queries, "chat_grant", None):
                     print("网站未开放对话执行。本次仅启用查询和草稿，执行仍需独立确认。")
-                queries.task_proposals = tasks
+                queries.task_proposals = tasks and choice != "LIBRARY"
                 with bridge(queries) as server:
                     print("本人身份已核验，保持此窗口开启。按 Ctrl+C 关闭并退出本次登录。")
                     yield server
