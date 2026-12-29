@@ -55,14 +55,17 @@ async def serve_tools(req, receive, send, oauth, catalog):
         if not valid():
             raise ValueError("请重新连接")
         tool = args[0] if action == "business" else TOOL_NAMES.get(action)
+        library = "knowledge:read" in effective.scope.split() and action == "business"
         try:
-            async with asyncio.timeout(20):
+            async with asyncio.timeout(60 if library else 20):
                 result = await oauth.site.execute(
                     effective, member_id, valid, action, args, general=general, previews=previews
                 )
         except (SignedOut, *SITE_ERRORS):
             if general and valid():
                 record_call(grant, tool)
+            if library:
+                raise ValueError("未能核实知识库结果，请检查文档权限或重新连接。") from None
             raise ValueError("操作未核实。请检查登录、姓名、任务内容与时间，或重试查询回执。") from None
         # Revocation can race a slow upstream query. Never return those data.
         if not valid():

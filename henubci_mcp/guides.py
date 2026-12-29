@@ -20,6 +20,7 @@ EXAMPLES = (
     ({"find_meeting_slots"}, "🗓️ 找我和小林下周共同无课的一小时。"),
     ({"get_week_schedule"}, "📅 帮我看看这周的课表。"),
     ({"get_personal_briefing", "get_my_dashboard", "get_daily_briefing"}, "📌 我今天要忙什么？"),
+    ({"list_knowledge_documents"}, "📚 有哪些文档共享给我了？"),
     ({"search_knowledge", "search_all_attachments"}, "🔎 帮我在任务材料中查找实验要求。"),
     ({"get_weekly_activity", "generate_activity_report"}, "📝 用我的工作记录整理本周周报。"),
     ({"get_delivery_plan"}, "📦 这项任务接下来该做什么？"),

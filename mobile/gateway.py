@@ -27,8 +27,9 @@ BOTH = READ + " tasks:prepare"
 WORKSPACE = READ + " workspace:read"
 ALL = BOTH + " workspace:read workspace:prepare"
 CHAT = WORKSPACE + " tasks:chat"
-CHOICES = {"read": READ, "draft": BOTH, "workspace": WORKSPACE, "full": ALL, "chat": CHAT}
-LABELS = {READ: "仅查询", BOTH: "查询和生成草稿", WORKSPACE: "业务查询", ALL: "业务查询和草稿", CHAT: "业务查询和对话布置 · 最长 15 分钟"}
+KNOWLEDGE = READ + " knowledge:read"
+CHOICES = {"read": READ, "library": KNOWLEDGE, "draft": BOTH, "workspace": WORKSPACE, "full": ALL, "chat": CHAT}
+LABELS = {KNOWLEDGE: "基础查询及个人和共享知识库原文", READ: "仅查询", BOTH: "查询和生成草稿", WORKSPACE: "业务查询", ALL: "业务查询和草稿", CHAT: "业务查询和对话布置 · 最长 15 分钟"}
 
 
 def device_name(form):
@@ -52,6 +53,8 @@ class MultiProvider(Provider):
         self.resource = origin + RESOURCE
         self.clients = {}
         self.temporary = {}
+        if os.getenv("HENUBCI_KNOWLEDGE_READ") == "1":
+            self.scopes += " knowledge:read"
         self.choices = {k: v for k, v in CHOICES.items()
                         if set(v.split()) <= set(self.scopes.split())}
         self.registrations = []

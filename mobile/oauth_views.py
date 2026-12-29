@@ -157,9 +157,12 @@ def consent(name, csrf, label, target, choices, remember):
             "需要时可在 AI 接入中心撤销。</small></p>")
     if remember:
         body += ('<label><input type="checkbox" name="remember" value="yes">仅查询时记住此设备，最长 30 天</label>'
-                 '<small>勾选后，查询授权不使用上方分钟数。网站会话先到期时仍需重新连接。</small>')
+                 '<small>仅基础查询和业务查询可记住设备。网站会话先到期时仍需重新连接。</small>')
     body += '<div class="choices">' + _choice(
         "read", "仅允许查询 · 2 项", "基础查询", "共享本人今日课程、地点和任务摘要。")
+    if "library" in choices:
+        body += _choice("library", "允许基础查询和知识库只读 · 7 项", "知识库查询",
+                        "另可读取个人和共享文档名称、相关原文、引用及对比结果。仅临时授权，不能修改或转共享。")
     if "workspace" in choices:
         body += _choice("workspace", "允许业务查询 · 32 项", "业务查询",
                         "另可读取可见任务正文、成果、附件清单、成员与小组、课表与空闲、个人工作记录和消息。")
@@ -223,6 +226,8 @@ def manage(name, csrf, devices: list[Device], choices):
                 '每人最多 5 个令牌，退出网站或网关重启后失效。</p>'
                 '<p><small>基础查询包含今日课程和任务摘要。业务查询还可读取成员、小组、课表、任务、成果、'
                 '附件清单、个人记录和消息。</small></p>')
+    if "library" in choices:
+        body.append('<p>选择知识库查询后，客户端还可读取本人和共享文档的名称、相关原文和引用。</p>')
     if "chat" in choices:
         body.append('<p>对话布置固定 15 分钟，可直接发布新任务或公告并通知成员。'
                     '网站无法核验对话原文，仅授权给你信任的客户端。</p>')

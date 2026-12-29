@@ -14,6 +14,7 @@ from henubci_mcp.attachments.local_files import (
     LocalFiles,
     Problem,
 )
+from henubci_mcp.queries.library import LIBRARY, LibraryMixin
 from henubci_mcp.queries import (
     AttachmentRef,
     AttachmentsMixin,
@@ -79,7 +80,7 @@ def connection(state, message):
     }
 
 
-class Queries(ScheduleMixin, TasksMixin, AttachmentsMixin, BriefingMixin):
+class Queries(LibraryMixin, ScheduleMixin, TasksMixin, AttachmentsMixin, BriefingMixin):
     def __init__(self, client, me, name=None, root=None):
         self.client, self.me, self.name = client, int(me), name
         self.work_seen = {}
@@ -213,6 +214,10 @@ def diagnostics(status, count=None, proposals=False, profile=None, contract_vers
 
 def dispatch(queries, name, args):
     try:
+        if name in LIBRARY and isinstance(args, dict):
+            return {"data": LIBRARY[name](queries, **args)}
+        if getattr(queries, "library_read", False) is True:
+            raise Problem("本次登录仅允许查询知识库。")
         if name in TASK_TOOLS and isinstance(args, dict):
             return dispatch_action(queries, name, args)
         if name not in TOOLS or not isinstance(args, dict):

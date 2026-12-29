@@ -397,6 +397,41 @@ class Gateway(unittest.TestCase):
             self.assertIn("henubci://guide/start-here", {r["uri"] for r in resources})
             self.assertIn("text",rpc("resources/read",uri=resources[0]["uri"])["contents"][0])
 
+    def test_knowledge_requires_explicit_temporary_grant(self):
+        from .gateway import KNOWLEDGE
+        from henubci_mcp.queries.library import LIBRARY
+        self.assertNotIn("library", MultiProvider(ORIGIN).choices)
+        seen = []
+
+        def fixture(req):
+            if req.url.path == "/api/my/workbench":
+                return httpx.Response(200, json={"data": {"memberId": 1, "todo": 0}})
+            if req.url.path == "/api/mcp/knowledge":
+                self.assertNotIn("authorization", req.headers)
+                self.assertEqual(req.headers["cookie"], SESSION + "=fixture")
+                self.assertEqual(req.headers["origin"], ORIGIN)
+                self.assertEqual(req.method, "POST")
+                seen.append(req.content)
+                return httpx.Response(200, json={"data": {"documents": [{"title":"示例.md","storageKey":"hidden"}]}})
+            return self.site(req)
+
+        with patch.dict("os.environ", HENUBCI_KNOWLEDGE_READ="1"):
+            self.assertEqual(next(iter(MultiProvider(ORIGIN).choices)), "read")
+            app = create("lab.test", httpx.MockTransport(fixture), provider=MultiProvider)
+        with TestClient(app, base_url=ORIGIN) as client, patch.object(self, "c", client):
+            _, ordinary = self.issue("workspace", WORKSPACE)
+            self.assertTrue(self.rpc(ordinary, "list_knowledge_documents").json()["result"]["isError"])
+            self.assertFalse(seen)
+            _, token = self.issue("library", KNOWLEDGE)
+            tools = self.rpc(token).json()["result"]["tools"]
+            self.assertEqual({t["name"] for t in tools}, set(LIBRARY) | {"get_my_task_summary","get_today_courses"})
+            self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools))
+            self.assertTrue(self.rpc(token, "prepare_task").json()["result"]["isError"])
+            reply = self.rpc(token, "list_knowledge_documents", scope="shared").json()["result"]
+            self.assertFalse(reply["isError"], reply)
+            self.assertEqual(reply["structuredContent"]["documents"], [{"title":"示例.md"}])
+            self.assertEqual(len(seen), 1)
+
     def test_workspace_reads_without_write_service(self):
         _, reader = self.issue("workspace", WORKSPACE)
         paths = []
