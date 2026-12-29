@@ -37,7 +37,7 @@ from henubci_mcp.queries import (
 )
 from henubci_mcp.tasks.operations import TASK_TOOLS, dispatch_action
 
-VERSION = "0.14.0-rc.2"
+VERSION = "0.14.0-rc.3"
 EXPECTED_MCP_CONTRACT_VERSION = "1.0"
 EXPECTED_MCP_CONTRACT_MAJOR = int(EXPECTED_MCP_CONTRACT_VERSION.split(".", 1)[0])
 _CONTRACT_VERSION_RE = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?", re.ASCII)

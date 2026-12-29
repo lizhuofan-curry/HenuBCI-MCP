@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export const bundle = 'henubci-dsh-remote'
-export const version = '0.14.0-rc.2'
+export const version = '0.14.0-rc.3'
 export const assets = Object.freeze(['skill.mjs', 'henubci-remote/SKILL.md'])
 const line = value => JSON.stringify(value, null, 2) + '\n'
 

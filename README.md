@@ -1,6 +1,6 @@
 <div align="center">
 
-# HenuBCI MCP · v0.14.0-rc.2
+# HenuBCI MCP · v0.14.0-rc.3
 
 **在 AI 客户端查课表、跟进任务、找共同空闲。**
 
